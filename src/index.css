@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* базовые стили */
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+code {
+  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New', monospace;
+}
+
+/* скрыть скроллбар (эстетика) — если используешь overflow-x/overflow-y */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* ===== Compact: phone landscape (низкая высота) ===== */
+@media (orientation: landscape) and (max-height: 520px) {
+  /* StartScreen */
+  .start-compact .logo      { height: 56px !important; }
+  .start-compact .section   { padding: 10px !important; }
+  .start-compact .title     { font-size: 18px !important; line-height: 1.2; }
+  .start-compact .name-row  { gap: 8px !important; }
+  .start-compact .name-input{ height: 38px !important; font-size: 15px !important; padding: 0 12px !important; }
+  .start-compact .save-btn  { height: 38px !important; padding: 0 12px !important; font-size: 14px !important; }
+  .start-compact .mode-grid { gap: 10px !important; }
+  .start-compact .mode-btn  { height: 48px !important; font-size: 15px !important; }
+
+  /* Категории: показываем только иконки, ужимаем отступы */
+  .cat-compact .cat-label { display: none !important; }
+  .cat-compact .cat-pill  { padding: 6px 10px !important; font-size: 13px; line-height: 1; }
+  .cat-compact .cat-icon  { width: 20px; height: 20px; display: inline-block; }
+
+  /* Вопрос + поле */
+  .question-card  { padding-top: 8px !important; padding-bottom: 8px !important; }
+  .question-title { font-size: 18px !important; line-height: 1.2 !important; }
+  .question-meta  { font-size: 13px !important; margin-top: 6px !important; }
+  .board-wrap     { height: 56svh !important; } /* при необходимости подстрой 54–58svh */
+}
+/* Мягкое обрезание вопроса в 2 строки */
+.clamp-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Размеры и отступы для вопроса/мета/фидбэка */
+.answer-feedback { font-weight: 600; }
+
+/* Компактнее в landscape при небольшой высоте */
+@media (orientation: landscape) and (max-height: 520px) {
+  .question-card  { padding-top: 8px !important; padding-bottom: 8px !important; }
+  .question-title { font-size: 18px !important; line-height: 1.2 !important; }
+  .question-meta  { font-size: 13px !important; margin-top: 6px !important; }
+  .answer-feedback { font-size: 14px !important; }
+  /* Чуть меньше поле, чтобы наверняка влезало */
+  .board-wrap     { height: 54svh !important; } /* можно 52–56svh подобрать под свой телефон */
+}

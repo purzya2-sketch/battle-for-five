@@ -1,0 +1,163 @@
+--- src/TriviaGame.jsx
++++ src/TriviaGame.jsx (patched)
+@@ -97,6 +97,7 @@
+   const [winningLine, setWinningLine] = useState([]);
+   const [showFeedback, setShowFeedback] = useState(null);
+   const [round, setRound] = useState(1);
++  const [answerReveal, setAnswerReveal] = useState(null);
+ 
+   const timerRef = useRef(null);
+   const inputRef = useRef(null);
+@@ -191,8 +192,9 @@
+     const rowIndex = col.lastIndexOf(null);
+     if (rowIndex === -1) return;
+ 
+-    const player = dropOwner;
+-    col[rowIndex] = player;
++    const owner = dropOwner;
++    if (owner !== 1 && owner !== 2) return;
++    col[rowIndex] = owner;
+ 
+     const newBoard = board.slice();
+     newBoard[colIndex] = col;
+@@ -205,6 +207,7 @@
+       setWinningLine(line);
+       playWinSound();
+       setDropOwner(null);
++    setAnswerReveal(null);
+       return;
+     }
+ 
+@@ -213,11 +216,13 @@
+       setGameOver(true);
+       setWinner('draw');
+       setDropOwner(null);
++    setAnswerReveal(null);
+       return;
+     }
+ 
+     setDropOwner(null);
+-    setCurrentPlayer(player === 1 ? 2 : 1);
++    setAnswerReveal(null);
++    setCurrentPlayer(owner === 1 ? 2 : 1);
+     setCurrentQuestionIndex((idx) => {
+       const arr = questions[selectedCategory] || [];
+       return arr.length ? (idx + 1) % arr.length : 0;
+@@ -248,8 +253,15 @@
+         ...prev,
+         [`player${buzzedPlayer}`]: prev[`player${buzzedPlayer}`] + 10
+       }));
+-      setDropOwner(buzzedPlayer);
+-      setShowFeedback({ type: 'correct', player: buzzedPlayer });
++      // Показ правильного ответа под вопросом и короткая пауза
++      setAnswerReveal(currentQuestion.answer);
++      const owner = buzzedPlayer;
++      setShowFeedback({ type: 'correct', player: owner });
++      setBuzzedPlayer(null);
++      setPlayerAnswer('');
++      setTimeout(() => {
++        setDropOwner(owner);
++      }, 1800);
+     } else {
+       playWrongSound();
+       setScores((prev) => ({
+@@ -293,12 +305,19 @@
+     setBuzzedPlayer(null);
+     setPlayerAnswer('');
+     setDropOwner(null);
++    setAnswerReveal(null);
+   }, [gameOver, gameStarted]);
+ 
+   const startGame = useCallback(() => {
++    // Выбираем случайную категорию и вопрос
++    const filled = Object.entries(questions)
++      .filter(([, arr]) => Array.isArray(arr) && arr.length > 0)
++      .map(([id]) => Number(id));
++    const randomCat = filled[Math.floor(Math.random() * filled.length)];
++    setSelectedCategory(randomCat);
++    setCurrentQuestionIndex(Math.floor(Math.random() * (questions[randomCat] || []).length));
+     setGameStarted(true);
+-    setCurrentQuestionIndex(Math.floor(Math.random() * categoryQuestions.length));
+-  }, [categoryQuestions.length]);
++  }, []);
+ 
+   const resetGame = useCallback(() => {
+     setBoard(Array(COLS).fill(null).map(() => Array(ROWS).fill(null)));
+@@ -311,10 +330,35 @@
+     setBuzzedPlayer(null);
+     setPlayerAnswer('');
+     setDropOwner(null);
++    setAnswerReveal(null);
+     setShowFeedback(null);
+     setRound(r => r + 1);
+     setGameStarted(false);
+     clearInterval(timerRef.current);
++  }, []);
++
++
++  const nextRound = useCallback(() => {
++    // Сохраняем счёт, чистим поле/плашки/подсказки, стартуем новый раунд
++    setBoard(Array(COLS).fill(null).map(() => Array(ROWS).fill(null)));
++    setGameOver(false);
++    setWinner(null);
++    setWinningLine([]);
++    setBuzzedPlayer(null);
++    setPlayerAnswer('');
++    setDropOwner(null);
++    setAnswerReveal(null);
++    setShowFeedback(null);
++    setAnswerReveal(null);
++    setRound(r => r + 1);
++
++    const filled = Object.entries(questions)
++      .filter(([, arr]) => Array.isArray(arr) && arr.length > 0)
++      .map(([id]) => Number(id));
++    const randomCat = filled[Math.floor(Math.random() * filled.length)];
++    setSelectedCategory(randomCat);
++    setCurrentQuestionIndex(Math.floor(Math.random() * (questions[randomCat] || []).length));
++    setGameStarted(true);
+   }, []);
+ 
+   // Keyboard shortcuts
+@@ -367,7 +411,14 @@
+ 
+ 
+ 
+-          <button
++          
++              <button
++                className="mt-3 mr-2 px-5 py-2 bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-600 hover:to-orange-600 rounded-xl text-white font-bold text-sm"
++                onClick={nextRound}
++              >
++                ⏭ Следующий раунд
++              </button>
++<button
+             onClick={resetGame}
+             className="flex items-center gap-2 px-3 py-2 bg-white/15 hover:bg-white/25 rounded-lg text-sm transition-colors"
+           >
+@@ -427,6 +478,12 @@
+                   <p className="text-lg sm:text-xl font-semibold leading-snug">{currentQuestion.question}</p>
+                 </div>
+                 <div className="flex justify-center items-center gap-2 text-white/80 mt-1 text-sm">
++                {answerReveal && (
++                  <div className="mt-2 text-white/90 text-[13px] sm:text-sm">
++                    <span className="font-semibold">Правильный ответ:</span>{' '}
++                    <span className="font-bold">{answerReveal}</span>
++                  </div>
++                )}
+             
+                   {dropOwner ? (
+                     <span className="animate-pulse">Игрок {dropOwner}, выберите столбец</span>
+@@ -614,6 +671,12 @@
+                 </>
+               )}
+               <button
++                className="mt-3 mr-2 px-5 py-2 bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-600 hover:to-orange-600 rounded-xl text-white font-bold text-sm"
++                onClick={nextRound}
++              >
++                ⏭ Следующий раунд
++              </button>
++              <button
+                 className="mt-3 px-5 py-2 bg-gradient-to-r from-green-500 to-blue-500 hover:from-green-600 hover:to-blue-600 rounded-xl text-white font-bold text-sm"
+                 onClick={resetGame}
+               >

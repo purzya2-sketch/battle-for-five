@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="2100" height="320" viewBox="0 0 2100 320" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <!-- Wider filter region to avoid clipping shadows at image edges -->
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="rgba(0,0,0,0.35)"/>
+    </filter>
+
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF4DF"/>
+      <stop offset="100%" stop-color="#FFE7BF"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0c2b5b"/>
+      <stop offset="100%" stop-color="#0b244a"/>
+    </linearGradient>
+
+    <radialGradient id="glare" cx="35%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#fff" stop-opacity="0.9"/>
+      <stop offset="60%" stop-color="#fff" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff6666"/>
+      <stop offset="100%" stop-color="#e11d48"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="yellow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#86efac"/>
+      <stop offset="100%" stop-color="#16a34a"/>
+    </linearGradient>
+
+    <radialGradient id="burst" cx="50%" cy="50%" r="70%">
+      <stop offset="0%" stop-color="#ffdd55"/>
+      <stop offset="100%" stop-color="#ff7a00"/>
+    </radialGradient>
+  </defs>
+
+  <g filter="url(#shadow)">
+    <!-- Burst + big 4 -->
+    <g transform="translate(40,40)">
+      <path d="M220 80 l55 -35 -10 70 65 10 -55 35 10 70 -55 -35 -55 35 10 -70 -55 -35 65 -10 -10 -70z"
+            fill="url(#burst)" opacity="0.9"/>
+      <text x="220" y="160" text-anchor="middle"
+            font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif"
+            font-weight="900" font-size="140" fill="url(#cream)" stroke="url(#navy)" stroke-width="16" paint-order="stroke">
+        4
+      </text>
+    </g>
+
+    <!-- Chips row -->
+    <g transform="translate(350,60)">
+      <g>
+        <circle cx="60" cy="60" r="54" fill="url(#red)"/>
+        <circle cx="60" cy="60" r="54" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="8"/>
+        <circle cx="44" cy="36" r="26" fill="url(#glare)"/>
+      </g>
+      <g transform="translate(140,0)">
+        <circle cx="60" cy="60" r="54" fill="url(#blue)"/>
+        <circle cx="60" cy="60" r="54" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="8"/>
+        <circle cx="44" cy="36" r="26" fill="url(#glare)"/>
+      </g>
+      <g transform="translate(280,0)">
+        <circle cx="60" cy="60" r="54" fill="url(#yellow)"/>
+        <circle cx="60" cy="60" r="54" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="8"/>
+        <circle cx="44" cy="36" r="26" fill="url(#glare)"/>
+      </g>
+      <g transform="translate(420,0)">
+        <circle cx="60" cy="60" r="54" fill="url(#green)"/>
+        <circle cx="60" cy="60" r="54" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="8"/>
+        <circle cx="44" cy="36" r="26" fill="url(#glare)"/>
+      </g>
+    </g>
+
+    <!-- Wordmark: more left padding + safer width -->
+    <g transform="translate(980,60)">
+      <text x="0" y="72"
+            font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif"
+            font-weight="900" font-size="90"
+            fill="url(#cream)" stroke="url(#navy)" stroke-width="16" paint-order="stroke">
+        BATTLE FOR FOUR
+      </text>
+    </g>
+  </g>
+</svg>

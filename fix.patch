@@ -1,0 +1,199 @@
+--- a/src/TriviaGame.jsx
++++ b/src/TriviaGame.jsx
+@@ -1,6 +1,7 @@
+ import React, { useState, useEffect, useRef, useCallback } from 'react';
+ import { User, Volume2, VolumeX, Shuffle, Info, BarChart2, Home, Keyboard, Timer, Trophy, Target } from 'lucide-react';
+ import { questions as questionsRaw } from './localQuestions';
+ import PlayerStats from './PlayerStats';
+ import { usePlayerStats } from './usePlayerStats';
++// NOTE: патч добавляет автосейв, оверлеи и мобильную панель ответа
+
+@@
+-const TriviaGame = () => {
++const TriviaGame = () => {
+   const [lang, setLang] = useState(() => localStorage.getItem('bf4_lang') || 'ru');
+@@
+   const [showRules, setShowRules] = useState(false);
+@@
+   useEffect(() => {
+   if (gameMode === 'quick') {
+     setPlayerNames((prev) => ({ ...prev, 2: getBotLabel(lang) }));
+   }
+ }, [lang, gameMode]);
+ 
++  /* ---------- AUTOSAVE (sessionStorage) ---------- */
++  const STORAGE_KEY = 'bf4:state:v1';
++  useEffect(() => {
++    try {
++      const raw = sessionStorage.getItem(STORAGE_KEY);
++      if (!raw) return;
++      const s = JSON.parse(raw);
++      if (s.categorySelectionMode !== undefined) setCategorySelectionMode(s.categorySelectionMode);
++      if (s.gameMode) setGameMode(s.gameMode);
++      if (s.selectedCategory !== undefined) setSelectedCategory(s.selectedCategory);
++      if (s.currentQuestionIndex !== undefined) setCurrentQuestionIndex(s.currentQuestionIndex);
++      if (s.board) setBoard(s.board);
++      if (s.scores) setScores(s.scores);
++      if (s.currentPlayer) setCurrentPlayer(s.currentPlayer);
++      if (s.round) setRound(s.round);
++      if (s.usedQuestions) setUsedQuestions(s.usedQuestions);
++    } catch {}
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, []);
++  useEffect(() => {
++    const payload = {
++      categorySelectionMode, gameMode, selectedCategory, currentQuestionIndex,
++      board, scores, currentPlayer, round, usedQuestions
++    };
++    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
++  }, [
++    categorySelectionMode, gameMode, selectedCategory, currentQuestionIndex,
++    board, scores, currentPlayer, round, usedQuestions
++  ]);
++
+@@
+   const resetToHome = useCallback(() => {
+   clearAllTimers();
++  try { sessionStorage.removeItem(STORAGE_KEY); } catch {}
+ 
+   setBoard(Array(COLS).fill(null).map(() => Array(ROWS).fill(null)));
+   setScores({ player1: 0, player2: 0 });
+@@
+   return (
+-    <div className="min-h-screen bg-gradient-to-br from-indigo-900 via-purple-900 to-pink-900 text-white p-2" dir={lang === 'he' ? 'rtl' : 'ltr'} lang={lang}>
++    <div className="min-h-screen bg-gradient-to-br from-indigo-900 via-purple-900 to-pink-900 text-white p-2 pb-[var(--kb-inset)]" dir={lang === 'he' ? 'rtl' : 'ltr'} lang={lang}>
+       {/* HEADER */}
+       <header className="relative grid grid-cols-[1fr,auto,1fr] items-center gap-3 max-w-7xl mx-auto">
+@@
+-            <div className="grid grid-cols-7 gap-3 sm:gap-4 max-w-5xl w-full px-2">
++            {/* горизонтальный скролл категорий на мобилке */}
++            <div className="flex gap-3 sm:gap-4 max-w-5xl w-full px-2 overflow-x-auto no-scrollbar snap-x snap-mandatory">
+               {baseCategories.map((cat, i) => {
+                 const highlighted = spinHighlight === i;
+                 const nameKey = categoryKeyById[cat.id];
+                 const active = selectedCategory === cat.id;
+                 const dimOthers = spinDone && selectedCategory !== null && !active;
+                 return (
+-        <div
++        <div
+           key={cat.id}
+-          className={`relative rounded-xl p-2.5 sm:p-3.5 shadow-lg border transition-all bg-gradient-to-br ${cat.color}
++          className={`snap-start shrink-0 w-36 sm:w-44 relative rounded-xl p-2.5 sm:p-3.5 shadow-lg border transition-all bg-gradient-to-br ${cat.color}
+                       ${highlighted ? 'ring-4 ring-yellow-300 scale-[1.03]' : 'ring-2 ring-transparent'}
+                       ${dimOthers ? 'opacity-45 blur-[1px] saturate-75' : 'opacity-100'}
+                       select-none`}
+           title={i18n[lang].cat[nameKey]}
+         >
+@@
+-    <button
++    <button
+       onClick={spinCategory}
+       disabled={isSpinning || (selectedCategory != null && !gameOver)}
+-      className="relative rounded-xl p-2.5 sm:p-3.5 shadow-lg border transition-all
++      className="snap-start shrink-0 w-36 sm:w-44 relative rounded-xl p-2.5 sm:p-3.5 shadow-lg border transition-all
+                  bg-white/10 hover:bg-white/20 ring-2 ring-transparent
+                  disabled:opacity-60 disabled:cursor-not-allowed select-none"
+       title={t('chooseCategory')}
+     >
+@@
+-              <div className="mt-3 w-full">
+-                <div className="flex flex-col xl:flex-row gap-2 w-full">
++              <div className="mt-3 w-full">
++                <div className="hidden md:flex flex-col xl:flex-row gap-2 w-full">
+                   <input
+@@
+                   <button
+@@
+                 </div>
+               </div>
+             </div>
+@@
+-              <div className="mt-3 w-full">
+-                <div className="flex flex-col xl:flex-row gap-2 w-full">
++              <div className="mt-3 w-full">
++                <div className="hidden md:flex flex-col xl:flex-row gap-2 w-full">
+                   <input
+@@
+                   <button
+@@
+                 </div>
+               </div>
+             </div>
+           </div>
+         </div>
+       )}
+ 
++      {/* MOBILE ANSWER BAR (над клавиатурой) */}
++      {!onHome && answeringPlayer && (
++        <div className="md:hidden fixed inset-x-0 bottom-0 z-[90] bg-white/95 text-gray-900 border-t">
++          <div className="max-w-3xl mx-auto p-3 flex gap-2">
++            <input
++              ref={inputRef}
++              type="text"
++              value={answeringPlayer === 2 && gameMode === 'quick' ? botTyped : playerAnswer}
++              onChange={(e) => setPlayerAnswer(e.target.value)}
++              placeholder={t('answerPlaceholder')}
++              disabled={dropOwner !== null}
++              className="flex-1 rounded-lg px-4 py-3 bg-white placeholder-gray-500 shadow-inner focus:outline-none focus:ring-2 focus:ring-emerald-400"
++              onKeyDown={(e) => { if (e.key === 'Enter' && (buzzedPlayer || secondChance) && playerAnswer.trim()) handleAnswerSubmit(); }}
++            />
++            <button
++              onClick={() => handleAnswerSubmit()}
++              disabled={!playerAnswer.trim() || dropOwner !== null}
++              className="rounded-lg px-4 py-3 font-semibold bg-emerald-600 text-white active:translate-y-px disabled:opacity-50"
++            >
++              {t('answerBtn')}
++            </button>
++          </div>
++        </div>
++      )}
++
+       {/* FEEDBACK (mobile) */}
+@@
+-{showRules && (
++{showRules && (
+   <div className="fixed inset-0 z-[115] flex items-center justify-center p-4">
+@@
+-      <div className="px-6 pb-6">
++      <div className="px-6 pb-6 max-h-[70dvh] overflow-y-auto">
+@@
+       </div>
+     </div>
+   </div>
+ )}
+@@
+       {/* extra styles */}
+       <style>{`
+@@
+   @keyframes answerGlow {
+     0%, 100% { box-shadow: 0 0 0 rgba(16,185,129,0.0); }
+     50%      { box-shadow: 0 0 18px rgba(16,185,129,0.35); }
+   }
+   .answerGlow { animation: answerGlow 1800ms ease-in-out infinite; }
++  .no-scrollbar::-webkit-scrollbar { display:none; }
++  .no-scrollbar { -ms-overflow-style:none; scrollbar-width:none; }
+ `}</style>
+     </div>
+   );
+ };
+ 
+@@
+ function ProtectedApp() {
+-  const isPortrait = useIsPortrait(); // defined above
+-  const [unlocked, setUnlocked] = useState(() => localStorage.getItem(ACCESS_KEY) === '1');
+-
+-  if (isPortrait) return <RotateBlock />;                     // блокируем портрет
+-  if (!unlocked) return <AccessGate onUnlock={() => setUnlocked(true)} />; // PIN
+-
+-  return <TriviaGame />;
++  const isPortrait = useIsPortrait();
++  const [unlocked, setUnlocked] = useState(() => localStorage.getItem(ACCESS_KEY) === '1');
++  return (
++    <>
++      <TriviaGame />
++      {isPortrait && <RotateBlock />}                                  {/* просто оверлей */}
++      {!unlocked && <AccessGate onUnlock={() => setUnlocked(true)} />}  {/* и тут тоже */}
++    </>
++  );
+ }
+ export default ProtectedApp;                      // единственный default-экспорт

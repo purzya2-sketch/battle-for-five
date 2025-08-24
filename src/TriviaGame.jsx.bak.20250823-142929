@@ -1,0 +1,2403 @@
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+// ������
+import {
+  User,
+  Volume2,
+  VolumeX,
+  Shuffle,
+  Info,
+  BarChart2,
+  Home,
+  Keyboard,
+  Timer,
+  Trophy,
+  Target,
+} from 'lucide-react';
+
+import { questions as questionsRaw } from './localQuestions';
+import PlayerStats from './PlayerStats';
+import { usePlayerStats } from './usePlayerStats';
+import { db, auth, authReady, ref, onValue, update, set } from "./firebase";
+
+// NOTE: ���� ��������� ��������, ������� � ��������� ������ ������
+
+/* =================== I18N =================== */
+const i18n = {
+  ru: {
+    clickToPlay: '�����, ����� ������',
+    questionPlaceholder: '����� �������� ������',
+    round: '�����',
+    rules: '�������',
+    stats: '����������',
+    nextQuestion: '����� ������',
+    catSwitch: '�������� ����������',
+    catNew: '����� ���������: {c}',
+    statsTitle: '����������',
+    statsCorrect: '? ������ ������',
+    statsWrong: '? �������� ������',
+    statsWins: '?? ������',
+    statsPts: '? ����',
+    statsTip: '���������: ���� ������� �� ���������� ������ � ������.',
+    reset: '��������',
+    newGame: '����� ����',
+    chooseCategory: '������� ���������',
+    choosing: '��������...',
+    changeHint: '������� ��� �����',
+    player: '�����',
+    wantAnswer: '���� ��������!',
+    answering: '��������',
+    secondChance: '������ ����',
+    answerPlaceholder: '������� ��� �����',
+    answerBtn: '��������',
+    correctShort: ' ���������!',
+    wrongShort: ' �����������!',
+    rightAnswer: '���������� �����: {a}',
+    nextPlayer: '�����, ��� ���!',
+    timeout: ' ����� �����! ��� ��������� � ������� ������.',
+    timeoutFirst: ' ����� �����! �����, ��� ���!',
+    draw: '�����! ??',
+    finalScore: '�������� ����: {s1} � {s2}',
+    winner: '?? ����� {p} �������! ??',
+    newGameBtn: '?? ����� ����',
+    close: '�������',
+    names: '����� �������',
+    cancel: '������',
+    save: '���������',
+    yourName: '���� ���',
+    modesTitle: '�������� �����',
+    cat: {
+      general: '����� �������',
+      history: '�������',
+      geography: '���������',
+      modern_music: '����������� ������',
+      literature: '����������',
+      cinema: '����',
+    },
+    modeHints: {
+      quick: '?? �������: �� + ���',
+      local: '?? ���������: 2 ������ �� ����� ����������',
+      group: '?? ���������: ���� � �������� �� ������������',
+      random: '?? ���������: ������ ��������� ��������',
+    },
+    quick: '�������',
+    local: '���������',
+    group: '���������',
+    random: '���������',
+     idleHint: '������� 1/2, ����� �������� ������',
+  },
+  he: {
+    clickToPlay: '???? ??? ????',
+    round: '?????',
+    rules: '?????',
+    stats: '?????????',
+    statsTitle: '?????????',
+    catSwitch: '??????? ???????�',
+    catNew: '????: {c}',
+    statsCorrect: '? ?????? ??????',
+    statsWrong: '? ?????? ??????',
+    statsWins: '?? ????????',
+    statsPts: '? ??????',
+    statsTip: '???: ?????? ?????? ???? ?????? ?????? ?????????.',
+    reset: '?????',
+    newGame: '???? ???',
+    chooseCategory: '??? ???????',
+    choosing: '????...',
+    nextQuestion: '???? ????',
+    changeHint: '??? ??? ?????',
+    player: '????',
+    wantAnswer: '??? ???? ?????!',
+    answering: '????�',
+    secondChance: '??????? ?????�',
+    answerPlaceholder: '????/? ?????�',
+    answerBtn: '?????',
+    correctShort: ' ????! ???? {p}, ???/? ??????.',
+    wrongShort: ' ?? ????!',
+    rightAnswer: '?????? ??????: {a}',
+    nextPlayer: '???? {p}, ????!',
+    timeout: ' ?? ????! ???? ???? ????? ????.',
+    timeoutFirst: ' ?? ????! ???? {p}, ????!',
+    draw: '????! ??',
+    finalScore: '????? ?????: {s1} � {s2}',
+    winner: '?? ???? {p} ????! ??',
+    newGameBtn: '?? ???? ???',
+    close: '????',
+    questionPlaceholder: '??? ????? ?????',
+    names: '???? ??????',
+    cancel: '???',
+    save: '????',
+    yourName: '??? ???',
+    modesTitle: '???? ???',
+    cat: {
+      general: '????? ??????',
+      history: '????????',
+      geography: '????????',
+      modern_music: '?????? ???????',
+      literature: '?????',
+      cinema: '??????',
+    },
+    modeHints: {
+      quick: '?? ????: ??? + ???',
+      local: '?? ?????: 2 ?????? ????? ?????',
+      group: '?? ??????: ?? ????? ??????',
+      random: '?? ?????: ???? ???? ????',
+    },
+    quick: '????',
+    local: '?????',
+    group: '??????',
+    random: '?????',
+    idleHint: '???? 1/2 ??? ????? ???????',
+  },
+};
+const format = (s, vars = {}) => s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? '') + '');
+const getBotLabel = (lng) => (lng === 'he' ? '?? ???' : '?? ���');
+// === viewport fix: --svh (�������� ������) � --kb-inset (����������) ===
+const useMobileViewportFix = () => {
+  useEffect(() => {
+    const apply = () => {
+      const vv = window.visualViewport;
+      const vh = vv?.height ?? window.innerHeight;
+      const kb = Math.max(0, window.innerHeight - vh);
+      document.documentElement.style.setProperty('--svh', `${vh}px`);
+      document.documentElement.style.setProperty('--kb-inset', `${kb}px`);
+    };
+    apply();
+    window.addEventListener('resize', apply);
+    window.visualViewport?.addEventListener('resize', apply);
+    return () => {
+      window.removeEventListener('resize', apply);
+      window.visualViewport?.removeEventListener('resize', apply);
+    };
+  }, []);
+};
+
+
+
+// === stable client id ===
+function getMyClientId() {
+  try {
+    const k = 'bf4_my_uid_v1';
+    let v = localStorage.getItem(k);
+    if (!v) {
+      v = (crypto?.randomUUID ? crypto.randomUUID() : String(Date.now()));
+      localStorage.setItem(k, v);
+    }
+    return v;
+  } catch {
+    return String(Date.now());
+  }
+}
+/* =================== BRAND =================== */
+const Logo = ({ big = false }) => (
+  <img
+    src="/logo.png"
+    alt="Battle For Four"
+className="mx-auto h-[min(18svh,120px)] w-auto drop-shadow-xl"    style={{ objectFit: 'contain' }}
+    draggable="false"
+  />
+);
+const LogoHeader = () => (
+  <img
+    src="/logo-horizontal-v2.svg"
+    alt="Battle For Four"
+    className="select-none h-10 sm:h-12 md:h-14 w-auto"
+    style={{ objectFit: 'contain' }}
+    draggable="false"
+  />
+);
+const SHOW_GAME_LOGO = false; // �������� true, ����� �������� ������� ������� � ����
+
+
+/* =================== CONSTS =================== */
+const categoryKeyById = {
+  0: 'general',
+  1: 'history',
+  2: 'geography',
+  3: 'modern_music',
+  4: 'literature',
+  5: 'cinema',
+};
+const baseCategories = [
+  { id: 0, color: 'from-amber-400 to-yellow-500', icon: '?' },
+  { id: 1, color: 'from-red-500 to-red-600', icon: '??' },
+  { id: 2, color: 'from-green-500 to-green-600', icon: '??' },
+  { id: 3, color: 'from-purple-500 to-purple-600', icon: '??' },
+  { id: 4, color: 'from-blue-500 to-blue-600', icon: '??' },
+  { id: 5, color: 'from-orange-500 to-orange-600', icon: '??' },
+];
+
+// helpers (���� ���)
+const makeEmptyBoard = () =>
+  Array.from({ length: COLS }, () => Array(ROWS).fill(null));
+
+const normalizeBoard = (raw) => {
+  if (!raw) return makeEmptyBoard();
+
+  return Array.from({ length: COLS }, (_, c) => {
+    const colRaw = raw[c] ?? raw[String(c)] ?? null;
+
+    // ������������� ����� �������
+    const out = Array(ROWS).fill(null);
+
+    if (Array.isArray(colRaw)) {
+      for (let r = 0; r < ROWS; r++) out[r] = colRaw[r] ?? null;
+    } else if (colRaw && typeof colRaw === 'object') {
+      // ��������� �������� ������� ("6":2 -> out[6] = 2)
+      for (const k of Object.keys(colRaw)) {
+        const idx = Number(k);
+        if (Number.isInteger(idx) && idx >= 0 && idx < ROWS) out[idx] = colRaw[k];
+      }
+    }
+    return out;
+  });
+};
+
+
+const ROWS = 7;
+const COLS = 7;
+const WIN_LENGTH = 4;
+const ANSWER_TIME = 15;
+const NEXT_Q_DELAY = 1500;
+const BUZZ_WINDOW_MS = 2000;   // ���� ��� ������� ������ ����� ������� �������
+const BOT_DROP_DELAY_MS = 2000; // �������� ������ ����� ����� ����� ����������� ������
+
+/* =================== Helpers =================== */
+const normalize = (s) =>
+  (s ?? '')
+    .toString()
+    .toLowerCase()
+    .replace(/�/g, '�')
+    .replace(/[""���]/g, '"')
+    .replace(/[\u2013\u2014��-]/g, '-')
+    .replace(/[^a-z\u0590-\u05FF�-�0-9" \-]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const isCorrect = (user, correct) => {
+  const a = normalize(user);
+  const b = normalize(correct);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length >= 4 && b.includes(a)) return true;
+  if (b.length >= 4 && a.includes(b)) return true;
+  return false;
+};
+const MobileFooterHUD = ({ hint, kind = 'info', onHome, muted, toggleMute, onRules }) => (
+  <div
+    className="fixed bottom-0 inset-x-0 z-40 pointer-events-none"
+    style={{ transform: 'translateY(calc(-1 * var(--kb-inset, 0px)))' }}
+  >
+    <div className="mx-auto max-w-5xl px-2 pb-[calc(env(safe-area-inset-bottom,0px)+8px)] pointer-events-auto">
+      <div
+        className={[
+          'rounded-2xl shadow-lg backdrop-blur-md border',
+          kind === 'success' ? 'bg-emerald-500/20 border-emerald-400/30' :
+          kind === 'warn'    ? 'bg-amber-500/20 border-amber-400/30'   :
+          kind === 'danger'  ? 'bg-rose-500/20 border-rose-400/30'     :
+                               'bg-gradient-to-r from-fuchsia-500/20 via-violet-500/20 to-sky-500/20 border-white/15'
+        ].join(' ')}
+      >
+        <div className="flex items-center gap-2 px-3 py-2">
+          <button onClick={onHome} className="p-2 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95"><Home className="w-5 h-5" /></button>
+          <button onClick={toggleMute} className="p-2 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95">{muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}</button>
+
+          <div className="flex-1 text-center">
+            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-white/15 border border-white/20 text-sm sm:text-base">
+              <span className="inline-block w-2 h-2 rounded-full bg-white/70 animate-pulse" />
+              <span className="truncate">{hint}</span>
+            </span>
+          </div>
+
+          <button onClick={onRules} className="p-2 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95"><Info className="w-5 h-5" /></button>
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
+
+/* =================== GAME =================== */
+
+
+const TriviaGame = () => {
+  const [lang, setLang] = useState(() => localStorage.getItem('bf4_lang') || 'ru');
+
+  const t = useCallback((key, vars) => {
+    const parts = key.split('.');
+    let cur = i18n[lang];
+    parts.forEach((p) => (cur = cur?.[p]));
+    if (typeof cur !== 'string') return key;
+    return format(cur, vars);
+  }, [lang]);
+
+  // ���� ������/���������� �� ���������
+  useMobileViewportFix();
+
+  // ���������: ��������� ru/he
+  const questions =
+    questionsRaw && (questionsRaw.ru || questionsRaw.he)
+      ? questionsRaw[lang] || questionsRaw.ru || questionsRaw
+      : questionsRaw;
+
+  // ������� ��������� (������ � localStorage)
+  const [level, setLevel] = useState(() => localStorage.getItem('bf4_level') || 'beginner');
+  useEffect(() => { localStorage.setItem('bf4_level', level); }, [level]);
+// ��� �������� ��������� � ������ ������� ����� � ���������� ������
+  const getCategoryPool = useCallback((catId) => {
+    const cat = questions?.[catId];
+    if (!cat) return [];
+    if (Array.isArray(cat)) return cat;                               // ������ ������: ������ ��� �������
+    if (cat?.[level] && Array.isArray(cat[level])) return cat[level]; // ����� ������: beginner/advanced
+    return [...(cat?.beginner || []), ...(cat?.advanced || [])];      // fallback: �������
+  }, [questions, level]);
+
+  // ���� ��� �������� �������� � ������� ������ (�� ����������)
+  const [usedQuestions, setUsedQuestions] = useState({}); // { [catId]: number[] }
+  const resetUsedQuestions = useCallback(() => setUsedQuestions({}), []);
+// ���������� ������ ��������, �������� � ���� ������ (�� ������)
+const askedThisRoundRef = useRef(new Set());
+const clearAskedThisRound = useCallback(() => {
+  askedThisRoundRef.current = new Set();
+}, []);
+// ��� ��� ������� �������� �� ���� ������� (������������ ��� ����� �������)
+const attemptedThisQRef = useRef(new Set()); // values: 1 | 2
+
+// Ƹ����� ���������� ����� ����� ������� �� ���������� �������
+const lockBuzzRef = useRef(false);
+
+
+  // ������� ��������� ������ ������� � ��������� ��� �������� � ������� ������
+  const pickUniqueIndex = useCallback((catId) => {
+  const pool = getCategoryPool(catId);
+  if (!pool.length) return 0;
+
+  const usedArr = usedQuestions[catId] || [];
+  const usedSet = new Set(usedArr);
+
+  // 1) ���������, ������� ��� �� �������� � ���� ������ (���������)
+  const notAsked = [];
+  for (let i = 0; i < pool.length; i++) {
+    if (usedSet.has(i)) continue;
+    const key = normalize(pool[i]?.question || JSON.stringify(pool[i]));
+    if (!askedThisRoundRef.current.has(key)) notAsked.push(i);
+  }
+
+  let candidates = notAsked;
+
+  // 2) ���� ����� �� ��� ���������� � ���� �� �������� �������� �� ������� ���������
+  if (candidates.length === 0) {
+    for (let i = 0; i < pool.length; i++) if (!usedSet.has(i)) candidates.push(i);
+  }
+
+  // 3) � ��� ����������� � �������� ����� ���� ������ ���������
+  if (candidates.length === 0) {
+    candidates = [...Array(pool.length).keys()];
+    setUsedQuestions(prev => ({ ...prev, [catId]: [] }));
+  }
+const idx = candidates[Math.floor(Math.random() * candidates.length)];
+  const pickedKey = normalize(pool[idx]?.question || JSON.stringify(pool[idx]));
+
+
+  askedThisRoundRef.current.add(pickedKey);
+  setUsedQuestions(prev => ({ ...prev, [catId]: [ ...(prev[catId] || []), idx ] }));
+
+  return idx;
+}, [getCategoryPool, usedQuestions]);
+
+
+  // ����� ����
+  
+  const [gameMode, setGameMode] = useState(null); // 'quick' | 'local' | 'group' | 'random' | null
+  const needsRoom = gameMode === 'group' || gameMode === 'random';
+
+
+
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const [categorySelectionMode, setCategorySelectionMode] = useState(true); // true � �������, false � �������
+  const [isSpinning, setIsSpinning] = useState(false);
+  const [spinHighlight, setSpinHighlight] = useState(null);
+  const [spinDone, setSpinDone] = useState(false);
+
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const categoryQuestions = selectedCategory != null ? getCategoryPool(selectedCategory) : [];
+  const currentQuestion = categoryQuestions[currentQuestionIndex] || { question: '', answer: '' };
+// ��� ������ � UI ����������� ���������� ������ � ������� ���,
+// ����� �� �������� ���� �� ������ �������� � ������� ������
+useEffect(() => {
+  if (selectedCategory == null) return;
+  const q = categoryQuestions[currentQuestionIndex];
+  if (!q) return;
+
+  const key = normalize(q.question || JSON.stringify(q));
+  askedThisRoundRef.current.add(key);
+  
+
+  // �������������� ��������� ������ "�������������� ��������" ��� ���� ���������
+  setUsedQuestions(prev => {
+    const arr = prev[selectedCategory] || [];
+    if (arr.includes(currentQuestionIndex)) return prev;
+    return { ...prev, [selectedCategory]: [...arr, currentQuestionIndex] };
+  });
+}, [selectedCategory, currentQuestionIndex, categoryQuestions]);
+
+  const [showAnswer, setShowAnswer] = useState(false);
+  const [revealAnswer, setRevealAnswer] = useState(null);
+  const [answerForQText, setAnswerForQText] = useState(null); // ����� �������, ��� �������� ���������� �����
+
+  const [playerAnswer, setPlayerAnswer] = useState('');
+
+const [buzzedPlayer, setBuzzedPlayer] = useState(null);
+const [secondChance, setSecondChance] = useState(null);
+const [buzzQueue, setBuzzQueue] = useState([]);
+const [firstBuzzAt, setFirstBuzzAt] = useState(null);
+const [typingStarted, setTypingStarted] = useState(false);
+const [botTyped, setBotTyped] = useState('');
+
+const resetTypingLocks = useCallback(() => {
+  setTypingStarted(false);
+  setFirstBuzzAt(null);
+  setBotTyped('');
+}, []);
+
+
+const [roomId, setRoomId] = useState("");
+
+const myClientId = useMemo(() => getMyClientId(), []);
+const [mySeat, setMySeat] = useState(null); // 1 | 2 | null
+
+const [playerName, setPlayerName] = useState("");
+const [connected, setConnected] = useState(false);
+const [players, setPlayers] = useState({});
+const [myNum, setMyNum] = useState(null);
+// ����� �� ������� � ��������� �������� �� onValue
+const leaveRoom = useCallback(() => {
+  if (!roomId) return;
+  setConnected(false);
+  setIsHost(false);
+  forceCleanStartRef.current = true;
+  setRoomId(''); // ����� roomId �������� useEffect(onValue)
+}, [roomId]);
+
+// �� ����������� setGameStarted � onValue
+const [gameStarted, setGameStarted] = useState(false);
+
+// UI ��� �������
+const [roomInput, setRoomInput] = useState('');
+const [isHost, setIsHost] = useState(false);
+// unified room difficulty (host-controlled)
+const setRoomLevel = useCallback((lvl) => {
+  if (lvl !== 'beginner' && lvl !== 'advanced') return;
+  setLevel(lvl);
+  try { localStorage.setItem('bf4_level', lvl); } catch {}
+  // ������ ���� �������������� ������� � �������
+  if (needsRoom && isHost) {
+    pushRoom({ level: lvl });
+  }
+}, [needsRoom, isHost]);
+
+const genRoomCode = () => Math.random().toString(36).slice(2, 8).toUpperCase();
+
+const roomRef = useMemo(() => (roomId ? ref(db, `rooms/${roomId}`) : null), [roomId]);
+// ��������� �������� ���� � �������
+const pushRoom = (patch) => {
+  if (roomRef) update(roomRef, { ...patch, _ts: Date.now() });
+};
+// ������� �������
+const createRoom = useCallback(async () => {
+  
+  const code = genRoomCode();
+  setRoomId(code);
+  setIsHost(true);
+
+  const emptyBoard = Array(COLS).fill(null).map(() => Array(ROWS).fill(null));
+  await set(ref(db, `rooms/${code}`), {
+    createdAt: Date.now(),
+    host: myClientId,
+    players: { p1: { uid: myClientId, name: (playerNames[1] || (lang === 'he' ? '???? 1' : '����� 1')) }, p2: { uid: null, name: '' } } ,
+    scores: { player1: 0, player2: 0 },
+    board: emptyBoard,
+    currentPlayer: 1,
+    selectedCategory: null,
+    currentQuestionIndex: 0,
+    buzzedPlayer: null,
+    gameOver: false,
+    winner: null,
+    _ts: Date.now(),
+  });
+
+  setConnected(true);
+  setCategorySelectionMode(false);
+}, [setCategorySelectionMode]);
+
+// ����� � �������
+const joinRoom = useCallback(async () => {
+  const code = roomInput.trim().toUpperCase();
+  if (!code) return;
+  
+  setIsHost(false);
+  forceCleanStartRef.current = true;
+  setRoomId(code);
+  setConnected(true); // ���������� ����; ������ �������� listener
+  setCategorySelectionMode(false);
+}, [roomInput, setCategorySelectionMode]);
+
+/* =================== �������/����� =================== */
+const defaultNames = lang === 'he'
+  ? { 1: '???? 1', 2: '???? 2' }
+  : { 1: '����� 1', 2: '����� 2' };
+
+/* �����, �������� ��������� �������� ������� */
+/* �����, �������� ��������� �������� ������� */
+const [playerNames, setPlayerNames] = useState(() => ({
+  1: localStorage.getItem('bf4_p1') || defaultNames[1],
+  2: defaultNames[2], // ������ �� ���������; �� ������ bf4_p2
+}));
+
+/* ������� � ������������ �������� ����� � ������� ����� */
+function readProfile() {
+  const fallback = lang === 'he' ? '????' : '�����';
+  const storedP1 = (localStorage.getItem('bf4_p1') || '').trim();
+  try {
+    const p = JSON.parse(localStorage.getItem('playerProfile') || '{}');
+    return {
+      id: p.playerId || (crypto?.randomUUID ? crypto.randomUUID() : String(Date.now())),
+      name: storedP1 || p.displayName || fallback,
+      isBot: false,
+    };
+  } catch {
+    return {
+      id: (crypto?.randomUUID ? crypto.randomUUID() : String(Date.now())),
+      name: storedP1 || fallback,
+      isBot: false,
+    };
+  }
+}
+
+const [profile, setProfile] = useState(() => readProfile());
+const [profileName, setProfileName] = useState(() => profile.name);
+
+/* ���� ������� ������� ���, � � ������ 1 ��� ������ � �������� */
+useEffect(() => {
+  const def1ru = '����� 1';
+  const def1he = '???? 1';
+  const isDef = playerNames[1] === def1ru || playerNames[1] === def1he || !playerNames[1];
+  const clean = (profile?.name || '').trim();
+  if (clean && isDef) {
+    setPlayerNames(prev => ({ ...prev, 1: clean }));
+    localStorage.setItem('bf4_p1', clean);
+  }
+}, [profile?.name]); 
+
+/* ��������� ��� � ������� ����� � � ������ ����� ����� (seat) */
+const saveProfileName = useCallback(() => {
+  const clean =
+    (profileName || '').trim() ||
+    (lang === 'he' ? '????' : '�����');
+
+  const next = {
+    playerId:
+      profile?.id ||
+      (crypto?.randomUUID ? crypto.randomUUID() : String(Date.now())),
+    displayName: clean,
+  };
+
+  // �������� ��������� �������
+  localStorage.setItem('playerProfile', JSON.stringify(next));
+  setProfile({ id: next.playerId, name: clean, isBot: false });
+
+  // ������/����� � ��� � ������ �������, ��� ��� ��� ������ 1
+  if (!needsRoom) {
+    localStorage.setItem('bf4_p1', clean);
+    setPlayerNames((prev) => ({ ...prev, 1: clean }));
+    return;
+  }
+
+  // ������: ����� ��� � ���� ���� (p1/p2) � ���������� � �������
+  const seat = mySeat === 2 ? 2 : 1; // ���� seat ��� �� ����������� � ������� p1
+  setPlayerNames((prev) => ({ ...prev, [seat]: clean }));
+
+  try {
+    if (roomId && seat) {
+      const key = seat === 2 ? 'p2' : 'p1';
+      update(ref(db, `rooms/${roomId}/players/${key}`), { name: clean }).catch(() => {});
+    }
+  } catch {}
+
+  // �����: �� �������������� bf4_p1, ���� � ���� �� ����� 2 � ����� � ��������� ���������� ��
+  // �������� ������ ��������� ��� �������
+  if (seat === 1) {
+    localStorage.setItem('bf4_p1', clean);
+  }
+}, [profile?.id, profileName, lang, needsRoom, mySeat, roomId]);
+
+
+// �������� �� ��������� �������
+const resetForNewRound = useCallback(() => {
+  clearAllTimers();
+
+  // 1) �������� �������� ����
+  setScores({ player1: 0, player2: 0 });
+
+  // 2) ���� ��� ������-���� � �� ���� � ���������� ��������� ������� � Firebase
+  if (needsRoom && roomRef && isHost) {
+    const emptyBoard = Array(COLS).fill(null).map(() => Array(ROWS).fill(null));
+    pushRoom({
+      board: emptyBoard,
+      scores: { player1: 0, player2: 0 },
+      currentPlayer: 1,
+      selectedCategory: null,
+      currentQuestionIndex: 0,
+      buzzedPlayer: null,
+      gameOver: false,
+      winner: null
+    });
+  }
+
+  // �������, ��� � ���� ����� ��� �������� ����
+  scoresClearedRef.current = true;
+
+  // ��������� ��������� �����
+  setCurrentPlayer(1);
+  setGameOver(false);
+  setWinner(null);
+  setWinningLine([]);
+
+  setCurrentQuestionIndex(0);
+  setBuzzedPlayer(null);
+  setSecondChance(null);
+  setPlayerAnswer('');
+  setDropOwner(null);
+  setShowFeedback(null);
+  setShowAnswer(false);
+  setRevealAnswer(null);
+  setAnswerForQText(null);
+
+  setBuzzQueue([]);
+  setNoBuzzStreak(0);
+
+  setSelectedCategory(null);
+  setSpinHighlight(null);
+  setSpinDone(false);
+  setIsSpinning(false);
+
+  setRound(r => r + 1);
+  matchStartedRef.current = false;
+  resetTypingLocks();
+  resetUsedQuestions();
+  clearAskedThisRound();
+}, [needsRoom, roomRef, isHost, resetTypingLocks, resetUsedQuestions]);
+
+
+
+  const chooseInitialCategoryQuestion = useCallback(() => {
+  // ���� ������ �� ���������, ��� ������� ���� ������� (��������� ���� � level)
+  const available = baseCategories
+    .map(c => c.id)
+    .filter(id => getCategoryPool(id).length > 0);
+
+  if (!available.length) {
+    // ��� �������� �� � ����� ��������� � ������ �������
+    return;
+  }
+
+  const catId = available[Math.floor(Math.random() * available.length)];
+  const idx = pickUniqueIndex(catId);
+
+  setSelectedCategory(catId);
+  setCurrentQuestionIndex(idx);
+  setSpinHighlight(null);
+  setIsSpinning(false);
+  setSpinDone(true);
+  resetTypingLocks();
+
+  setShowFeedback({ type: 'category_chosen', catId });
+  setTimeout(() => setShowFeedback(null), 1500);
+
+  pushRoom({ selectedCategory: catId, currentQuestionIndex: idx, buzzedPlayer: null });
+}, [getCategoryPool, pickUniqueIndex, resetTypingLocks]);
+
+
+useEffect(() => {
+  if (!roomId) return;
+// ����� ������� + ������� ������ ���� ��������� �� useEffect � onValue
+  const r = ref(db, `rooms/${roomId}`); // ��������� ���������� ������
+  const off = onValue(r, (snap) => {
+    // �����: ������� ������ data
+    const data = snap.val() || {};
+
+// Host detection and level sync
+const amHostNow = data.host === myClientId;
+if (needsRoom) setIsHost(amHostNow);
+
+if (data.level === 'beginner' || data.level === 'advanced') {
+  if (data.level !== level) {
+    setLevel(data.level);
+    try { localStorage.setItem('bf4_level', data.level); } catch {}
+  }
+} else if (needsRoom && amHostNow) {
+  pushRoom({ level });
+}
+
+// Clean start on host re-entry
+if (needsRoom && amHostNow && forceCleanStartRef.current) {
+  forceCleanStartRef.current = false;
+  const emptyBoard = Array(COLS).fill(null).map(() => Array(ROWS).fill(null));
+  pushRoom({
+    board: emptyBoard,
+    scores: { player1: 0, player2: 0 },
+    currentPlayer: 1,
+    selectedCategory: null,
+    currentQuestionIndex: 0,
+    buzzedPlayer: null,
+    gameOver: false,
+    winner: null,
+    level: data.level || level,
+  });
+}
+
+
+    
+    // ==== seat claim ====
+    if (needsRoom) {
+      const p1 = data.players?.p1 || {};
+      const p2 = data.players?.p2 || {};
+
+      if (!mySeat) {
+        if (!p1.uid) {
+          update(ref(db, `rooms/${roomId}/players/p1`), {
+            uid: myClientId,
+            name: (profile?.name || playerNames[1] || (lang === 'he' ? '???? 1' : '����� 1'))
+          }).catch(() => {});
+          setMySeat(1);
+        } else if (p1.uid === myClientId) {
+          setMySeat(1);
+        } else if (!p2.uid) {
+          update(ref(db, `rooms/${roomId}/players/p2`), {
+            uid: myClientId,
+            name: (profile?.name || playerNames[2] || (lang === 'he' ? '???? 2' : '����� 2'))
+          }).catch(() => {});
+          setMySeat(2);
+        } else if (p2.uid === myClientId) {
+          setMySeat(2);
+        } else {
+          // ��� ����� ������ �������
+          setMySeat(null);
+        }
+      }
+
+      const n1 = p1.name || (lang === 'he' ? '???? 1' : '����� 1');
+      const n2 = p2.name || (lang === 'he' ? '???? 2' : '����� 2');
+      setPlayerNames(prev => (prev[1] !== n1 || prev[2] !== n2) ? ({ 1: n1, 2: n2 }) : prev);
+    }
+
+
+    // host: ��������� ������� ���������� ������
+    if (needsRoom && amHostNow && data._nextRoundRequest) {
+      update(ref(db, `rooms/${roomId}`), { _nextRoundRequest: null });
+      setTimeout(() => { try { resetForNewRound(); } catch {} }, 0);
+    }
+
+    // host: ��������� ���������/������� ���� �� ���
+    if (needsRoom && amHostNow) {
+      const noCat = (typeof data.selectedCategory !== 'number');
+      const noIdx = !Number.isInteger(data.currentQuestionIndex);
+      if (noCat || noIdx) {
+        setTimeout(() => { try { chooseInitialCategoryQuestion(); } catch {} }, 0);
+      }
+    }
+
+    // ==== ������� ������������� ����� ������� ====
+    if (data.board) setBoard(normalizeBoard(data.board));
+    if (data.scores) setScores(data.scores);
+    if (typeof data.currentPlayer === 'number') setCurrentPlayer(data.currentPlayer);
+    if (data.buzzedPlayer === 1 || data.buzzedPlayer === 2 || data.buzzedPlayer === null) {
+      setBuzzedPlayer(data.buzzedPlayer);
+    }
+    if (typeof data.selectedCategory === 'number' || data.selectedCategory === null) {
+      setSelectedCategory(data.selectedCategory);
+    }
+    if (Number.isInteger(data.currentQuestionIndex)) {
+      setCurrentQuestionIndex(data.currentQuestionIndex);
+    }
+    if (typeof data.gameOver === 'boolean') setGameOver(data.gameOver);
+    if ('winner' in data) setWinner(data.winner);
+  });
+
+  return () => off();
+}, [roomId, needsRoom, isHost, mySeat, myClientId, playerNames, lang, resetForNewRound, chooseInitialCategoryQuestion]);
+
+
+
+// ���������� ������ ������ � ���� ������� �������
+const [dropOwner, setDropOwner] = useState(null);
+const [scores, setScores] = useState({ player1: 0, player2: 0 });
+const [board, setBoard] = useState(
+  Array(COLS).fill(null).map(() => Array(ROWS).fill(null))
+);
+
+useEffect(() => {
+  setBoard(Array(COLS).fill(null).map(() => Array(ROWS).fill(null)));
+}, []);
+
+const [currentPlayer, setCurrentPlayer] = useState(1);
+const [timer, setTimer] = useState(ANSWER_TIME);
+const [gameOver, setGameOver] = useState(false);
+const [winner, setWinner] = useState(null);
+
+const [soundEnabled, setSoundEnabled] = useState(true);
+const [winningLine, setWinningLine] = useState([]);
+const [showFeedback, setShowFeedback] = useState(null);
+const [round, setRound] = useState(1);
+const [lastMove, setLastMove] = useState(null);
+const [dropAnim, setDropAnim] = useState(null);
+const [showRules, setShowRules] = useState(false);
+// ���������� �� ������ ����� ������� (�������)
+const [showFullQ, setShowFullQ] = useState(false);
+
+
+
+  const [autoSpinNextRound, setAutoSpinNextRound] = useState(false); // ����-����, ���� ��� ������� ������� �����
+
+  useEffect(() => {
+  if (gameMode === 'quick') {
+    setPlayerNames((prev) => ({ ...prev, 2: getBotLabel(lang) }));
+  }
+}, [lang, gameMode]);
+// ��� ���������� (visualViewport) � ������� ������ ������
+useEffect(() => {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const onResize = () => {
+    const inset = Math.max(0, vv.height + vv.offsetTop - window.innerHeight);
+    document.documentElement.style.setProperty('--kb-inset', inset + 'px');
+  };
+  vv.addEventListener('resize', onResize);
+  vv.addEventListener('scroll', onResize);
+  onResize();
+  return () => {
+    vv.removeEventListener('resize', onResize);
+    vv.removeEventListener('scroll', onResize);
+    document.documentElement.style.removeProperty('--kb-inset');
+  };
+}, []);
+
+  // Esc ��������� ������� ������
+useEffect(() => {
+  const onKey = (e) => { if (e.key === 'Escape') setShowRules(false); };
+  if (showRules) window.addEventListener('keydown', onKey);
+  return () => window.removeEventListener('keydown', onKey);
+}, [showRules]);
+
+  const [openStatsFor, setOpenStatsFor] = useState(null);
+const [noBuzzStreak, setNoBuzzStreak] = useState(0);
+
+
+  // �������/������
+  const nextQTimerRef = useRef(null);
+  const timerRef = useRef(null);
+  const buzzWaitRef = useRef(null);
+  const botBuzzTimer = useRef(null);
+  const botActionTimerRef = useRef(null);
+  const scoresClearedRef = useRef(false);
+
+  
+
+  
+const forceCleanStartRef = useRef(false);
+// ����� / DOM refs
+  const dropSound = useRef(null);
+  const correctSound = useRef(null);
+  const wrongSound = useRef(null);
+  const buzzSound = useRef(null);
+  const gridRef = useRef(null);
+  const inputRef = useRef(null);
+   const dropAnimSafeRef = useRef(null); // ������-������ ��� ������� dropAnim
+useEffect(() => {
+  return () => {
+    if (dropAnimSafeRef.current) clearTimeout(dropAnimSafeRef.current);
+  };
+}, []);
+  // �������/�����
+  
+  // sounds unlock
+  useEffect(() => {
+    const unlock = () => {
+      [buzzSound, wrongSound, correctSound, dropSound].forEach((ref) => {
+        const el = ref.current;
+        if (!el) return;
+        const m = el.muted;
+        el.muted = true;
+        el.play().then(() => { el.pause(); el.currentTime = 0; el.muted = m; }).catch(() => {});
+      });
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  // stats
+  const { stats, answer: statsAnswer, gameStart, gameEnd, resetPlayer } =
+    usePlayerStats(['player1', 'player2']);
+  const matchStartedRef = useRef(false);
+
+  // ����� ������
+  useEffect(() => {
+    if (selectedCategory != null && !matchStartedRef.current) {
+      matchStartedRef.current = true;
+      gameStart();
+    }
+  }, [selectedCategory, gameStart]);
+
+  /* ------- SOUNDS ------- */
+  const playCorrectSound = useCallback(() => soundEnabled && correctSound.current?.play().catch(() => {}), [soundEnabled]);
+  const playWrongSound   = useCallback(() => soundEnabled && wrongSound.current?.play().catch(() => {}), [soundEnabled]);
+  const playWinSound     = useCallback(() => {
+    if (!soundEnabled || !correctSound.current) return;
+    try {
+      correctSound.current.currentTime = 0;
+      correctSound.current.play().catch(() => {});
+      setTimeout(() => { try { correctSound.current.currentTime = 0; correctSound.current.play().catch(() => {}); } catch {} }, 220);
+      setTimeout(() => { try { correctSound.current.currentTime = 0; correctSound.current.play().catch(() => {}); } catch {} }, 440);
+    } catch {}
+  }, [soundEnabled]);
+
+  /* ------- WIN CHECK ------- */
+  const checkWinner = useCallback((boardArg, col, row, player) => {
+    if (player === null) return { hasWinner: false, line: [] };
+    const dirs = [
+      { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }, { x: 1, y: -1 }
+    ];
+    for (let { x, y } of dirs) {
+      const line = [{ col, row }];
+      let count = 1;
+      let c = col + x, r = row + y;
+      while (c >= 0 && c < COLS && r >= 0 && r < ROWS && boardArg[c][r] === player) { line.push({ col: c, row: r }); count++; c += x; r += y; }
+      c = col - x; r = row - y;
+      while (c >= 0 && c < COLS && r >= 0 && r < ROWS && boardArg[c][r] === player) { line.unshift({ col: c, row: r }); count++; c -= x; r -= y; }
+      if (count >= WIN_LENGTH) return { hasWinner: true, line };
+    }
+    return { hasWinner: false, line: [] };
+  }, []);
+
+  /* ------- DROP ANIM ------- */
+ const startDrop = (col, row, player) => {
+  const wrap = gridRef.current;
+  if (!wrap) return;
+
+  const firstCell = wrap.querySelector('[data-cell]');
+  const cellRect  = firstCell ? firstCell.getBoundingClientRect() : null;
+  const cell = cellRect ? cellRect.width : 56;
+
+  let gap = 8;
+  const c00 = wrap.querySelector('[data-cell="0-0"]');
+  const c10 = wrap.querySelector('[data-cell="1-0"]');
+  if (c00 && c10) {
+    const r0 = c00.getBoundingClientRect();
+    const r1 = c10.getBoundingClientRect();
+    gap = Math.max(0, Math.round(r1.left - r0.left - cell));
+  }
+
+  const left  = col * (cell + gap) + (cell - 44) / 2;
+  const color = player === 1 ? '#ef4444' : '#3b82f6';
+
+  // ���� ������ ��� ��� ������ � �������
+  if (dropAnimSafeRef.current) {
+    clearTimeout(dropAnimSafeRef.current);
+    dropAnimSafeRef.current = null;
+  }
+
+  setDropAnim({ left, y: -cell, color });
+  requestAnimationFrame(() => {
+    setDropAnim({ left, y: row * (cell + gap), color });
+    // ���������: ����� ���������� ����� ����, ���� transitionend ����� �� ���������
+    dropAnimSafeRef.current = setTimeout(() => {
+      setDropAnim(null);
+dropAnimSafeRef.current = null;
+    }, 1200); // ���� ������, ��� transition: 800ms
+  });
+
+
+  };
+
+  /* ===== SMART BOT HELPERS ===== */
+  const getDropRowIdx = (b, c) => (b?.[c] ? b[c].lastIndexOf(null) : -1);
+
+  const cloneBoardWithMove = (b, c, r, player) => {
+    const nb = b.map(col => col.slice());
+    nb[c][r] = player;
+    return nb;
+  };
+
+  const colsWithImmediateWin = (b, player) => {
+    const res = [];
+    for (let c = 0; c < COLS; c++) {
+      const r = getDropRowIdx(b, c);
+      if (r === -1) continue;
+      const nb = cloneBoardWithMove(b, c, r, player);
+      if (checkWinner(nb, c, r, player).hasWinner) res.push({ c, r });
+    }
+    return res;
+  };
+
+  const lineLenFrom = (b, c, r, player, dx, dy) => {
+    let cnt = 1;
+    let x = c + dx, y = r + dy;
+    while (x >= 0 && x < COLS && y >= 0 && y < ROWS && b[x][y] === player) { cnt++; x += dx; y += dy; }
+    x = c - dx; y = r - dy;
+    while (x >= 0 && x < COLS && y >= 0 && y < ROWS && b[x][y] === player) { cnt++; x -= dx; y -= dy; }
+    return cnt;
+  };
+
+  const scoreMove = (b, c, r, player) => {
+    const center = (COLS - 1) / 2;
+    let score = 0;
+    score += 10 - Math.abs(c - center);
+    const lines = [
+      lineLenFrom(b, c, r, player, 1, 0),
+      lineLenFrom(b, c, r, player, 0, 1),
+      lineLenFrom(b, c, r, player, 1, 1),
+      lineLenFrom(b, c, r, player, 1, -1),
+    ];
+    const maxLine = Math.max(...lines);
+    score += (maxLine - 1) * 3;
+    if (maxLine === 3) score += 6;
+    return score;
+  };
+
+  const pickSmartColumn = (b, playerMe = 2, playerOpp = 1) => {
+  const available = [];
+  for (let c = 0; c < COLS; c++) if (getDropRowIdx(b, c) !== -1) available.push(c);
+  if (!available.length) return null;
+
+  // 1) ������� ������
+  const myWins = colsWithImmediateWin(b, playerMe);
+  if (myWins.length) return myWins[0].c;
+
+  // 2) ���� ����������� ������ ���������
+  const oppWins = colsWithImmediateWin(b, playerOpp);
+  if (oppWins.length) return oppWins[0].c;
+
+  let best = null, bestScore = -Infinity;
+
+  for (const c of available) {
+    const r = getDropRowIdx(b, c);
+    const nb = cloneBoardWithMove(b, c, r, playerMe);
+
+    // ���� ����� ����������� ������� ��������� � ������� �����
+    const oppImmediate = colsWithImmediateWin(nb, playerOpp).length;
+    if (oppImmediate > 0) {
+      const scBad = -1000 - 100 * oppImmediate;
+      if (scBad > bestScore) { bestScore = scBad; best = c; }
+      continue;
+    }
+
+    // ������� ���� (����� + ����� �����)
+    let sc = scoreMove(nb, c, r, playerMe);
+
+    // 3) ��������� �� 1 ���: ��������� ������� ������ ����� � ���������
+    let worstReply = 0;
+    for (let oc = 0; oc < COLS; oc++) {
+      const or = getDropRowIdx(nb, oc);
+      if (or === -1) continue;
+      const nnb = cloneBoardWithMove(nb, oc, or, playerOpp);
+      // ���� �������� ����� ���������� � ��� ����
+      if (checkWinner(nnb, oc, or, playerOpp).hasWinner) {
+        worstReply = Math.max(worstReply, 100);
+        continue;
+      }
+      // ����� � ������ ��� ����������� ����
+      worstReply = Math.max(worstReply, scoreMove(nnb, oc, or, playerOpp));
+    }
+    // �������� ��� ��� �� ����� ������� ������������� ����� ���������
+    sc -= worstReply * 0.6;
+
+    if (sc > bestScore) { bestScore = sc; best = c; }
+  }
+
+  return best ?? available[Math.floor(Math.random() * available.length)];
+};
+
+// ������������� ������� ���� ��������
+function clearAllTimers() {
+  clearInterval(timerRef.current);
+  clearTimeout(buzzWaitRef.current);
+  clearTimeout(nextQTimerRef.current);
+  clearTimeout(botBuzzTimer.current);
+  clearTimeout(botActionTimerRef.current);
+}
+const resetToHome = useCallback(() => {
+  leaveRoom();                    // <� ��������� �������� �� room
+  // ��������
+  setScores({ player1: 0, player2: 0 });
+  setBoard(makeEmptyBoard());     // <� �������� ��������� �����
+  clearAllTimers();
+
+  // ������-�������: � ����� ����� ����� ���������
+  if (needsRoom && roomRef && isHost) {
+    const emptyBoard = Array(COLS).fill(null).map(() => Array(ROWS).fill(null));
+    pushRoom({
+      board: emptyBoard,
+      scores: { player1: 0, player2: 0 },
+      currentPlayer: 1,
+      selectedCategory: null,
+      currentQuestionIndex: 0,
+      buzzedPlayer: null,
+      gameOver: false,
+      winner: null
+    });
+  }
+
+  scoresClearedRef.current = false;
+
+  setCurrentPlayer(1);
+  setGameOver(false);
+  setWinner(null);
+  setWinningLine([]);
+
+  setCurrentQuestionIndex(0);
+  setBuzzedPlayer(null);
+  setSecondChance(null);
+  setPlayerAnswer('');
+  setDropOwner(null);
+  setShowFeedback(null);
+  setShowAnswer(false);
+  setRevealAnswer(null);
+  setAnswerForQText(null);
+  setLastMove(null);
+  setDropAnim(null);
+  setBuzzQueue([]);
+  setNoBuzzStreak(0);
+  resetTypingLocks();
+
+  setSpinHighlight(null);
+  setIsSpinning(false);
+
+  matchStartedRef.current = false;
+  setRound(1);
+
+  setSelectedCategory(null);
+  setCategorySelectionMode(true);
+  setGameMode(null);
+
+  resetUsedQuestions();
+  clearAskedThisRound();
+}, [needsRoom, roomRef, isHost, resetTypingLocks, resetUsedQuestions]);
+
+  /* ------- SPINNER ------- */
+  
+
+// Choose random category & first question, sync to room
+const spinCategory = useCallback(() => {
+  if (isSpinning) return;
+  if (gameOver) resetForNewRound();
+
+  setIsSpinning(true);
+  setSpinDone(false);
+  setSelectedCategory(null);
+  setShowAnswer(false);
+  setRevealAnswer(null);
+  setAnswerForQText(null); // < ��������
+  setBuzzQueue([]);
+  setShowFeedback({ type: 'category_switch' });
+  const emptyBoard = Array(COLS).fill(null).map(()=>Array(ROWS).fill(null));
+pushRoom({
+  board: emptyBoard,
+  currentPlayer: 1,
+  gameOver: false,
+  winner: null,
+  selectedCategory: null,
+  currentQuestionIndex: 0,
+  buzzedPlayer: null
+});
+
+  resetTypingLocks();
+
+  const start = Date.now();
+  const totalMs = 5000;
+  let i = Math.floor(Math.random() * baseCategories.length);
+
+  const tick = () => {
+    const elapsed = Date.now() - start;
+    setSpinHighlight(i % baseCategories.length);
+    i++;
+    if (elapsed < totalMs) {
+      const progress = elapsed / totalMs;
+      const delay = 80 + Math.pow(progress, 2) * 220;
+      setTimeout(tick, delay);
+    } else {
+      const finalIndex = (i - 1) % baseCategories.length;
+let chosen = baseCategories[finalIndex];
+
+// ���� � ��������� ��������� ��� �������� � ������� ����� ���������
+if (getCategoryPool(chosen.id).length === 0) {
+  const avail = baseCategories.filter(c => getCategoryPool(c.id).length > 0);
+  if (avail.length) {
+    chosen = avail[Math.floor(Math.random() * avail.length)];
+  }
+}
+
+setSpinHighlight(null);
+setIsSpinning(false);
+setSpinDone(true);
+setSelectedCategory(chosen.id);
+
+setShowFeedback({ type: 'category_chosen', catId: chosen.id });
+setTimeout(() => setShowFeedback(null), 1800);
+
+const idx = pickUniqueIndex(chosen.id);
+setCurrentQuestionIndex(idx);
+resetTypingLocks();
+pushRoom({
+  selectedCategory: chosen.id,
+  currentQuestionIndex: idx,
+  buzzedPlayer: null
+});
+
+
+    }
+  };
+  tick();
+}, [isSpinning, gameOver, resetForNewRound, pickUniqueIndex, resetTypingLocks, getCategoryPool]);
+
+
+
+  /* ------- ����-����� �������� � 1-� ������ ------- */
+  useEffect(() => {
+  const amHost = !needsRoom || isHost; // ������ � ��� �������, ������ � ������ �������� ����
+  if (amHost && !categorySelectionMode && selectedCategory == null && round === 1 && !isSpinning && !spinDone) {
+    const t = setTimeout(() => { try { spinCategory(); } catch {} }, 0);
+    return () => clearTimeout(t);
+  }
+}, [needsRoom, isHost, categorySelectionMode, selectedCategory, round, isSpinning, spinDone, spinCategory]);
+
+  // ���� ������ �������� � ������ ��������� �����
+useEffect(() => {
+  setShowFullQ(false);
+}, [currentQuestionIndex, selectedCategory]);
+// ������ ���� ������ ������:
+useEffect(() => {
+ // ������ ����� ������/����� ��������� � ������ ��������� ������� � �����.
+ setBuzzQueue([]);
+ setBuzzedPlayer(null);
+ setSecondChance(null);
+ resetTypingLocks();
+}, [currentQuestionIndex, selectedCategory, resetTypingLocks]);
+// ����� ������/��������� � �� 1 ������� �� ������ � ��� ������� �����
+useEffect(() => {
+  attemptedThisQRef.current = new Set();
+  lockBuzzRef.current = false;
+}, [currentQuestionIndex, selectedCategory]);
+
+// ���� �������� ������/��������� � ������� "correct" �� ������� HUD
+useEffect(() => {
+  if (showFeedback?.type === 'correct') setShowFeedback(null);
+}, [currentQuestionIndex, selectedCategory]);
+
+
+  // ����-����� ��������� � ����� ������, ���� ������� ����� ������� ��� (����� 2 � quick)
+useEffect(() => {
+  if (!autoSpinNextRound) return;
+  if (categorySelectionMode) return;
+  if (selectedCategory != null) return;
+  if (isSpinning || spinDone) return;
+  const t = setTimeout(() => {
+    setAutoSpinNextRound(false);
+    try { spinCategory(); } catch {}
+  }, 0);
+  return () => clearTimeout(t);
+}, [autoSpinNextRound, categorySelectionMode, selectedCategory, isSpinning, spinDone, spinCategory]);
+
+  const resetP2HumanDefault = useCallback(() => {
+  const dn = lang === 'he' ? '???? 2' : '����� 2';
+  setPlayerNames(prev => ({ ...prev, 2: dn }));
+  try { localStorage.removeItem('bf4_p2'); } catch {}
+}, [lang]);
+
+// ���� ��� �������� ����, ����� ������� � ������� �� ����� ����
+useEffect(() => {
+  if (categorySelectionMode) {
+    // ��������� �� ������� � � ��������� ������ ����� �������
+    scoresClearedRef.current = false;
+    return;
+  }
+  if (!scoresClearedRef.current) {
+    const zero = { player1: 0, player2: 0 };
+    setScores(zero);
+    // � ������� � ����� ���� � �������, ����� �������� �� ������� ������
+    if (needsRoom && roomRef && isHost) {
+      pushRoom({ scores: zero });
+    }
+    scoresClearedRef.current = true;
+  }
+}, [categorySelectionMode, needsRoom, roomId, isHost]); // <-- roomId ������ roomRef
+
+/* ------- ������ ------- */
+const handleQuickPlay = () => {
+  leaveRoom();              // <� �����: ���������� �� �������
+  setScores({ player1: 0, player2: 0 });
+  scoresClearedRef.current = true;
+
+  setGameMode('quick');
+  setPlayerNames(prev => ({ ...prev, 2: getBotLabel(lang) }));
+  setCategorySelectionMode(false);
+};
+
+const handleCreateLocal = () => {
+  leaveRoom();              // <� �����: ���������� �� �������
+  setScores({ player1: 0, player2: 0 });
+  scoresClearedRef.current = true;
+
+  setGameMode('local');
+  resetP2HumanDefault();
+  setCategorySelectionMode(false);
+};
+
+const handleCreateGroup = () => {
+  setScores({ player1: 0, player2: 0 });
+  scoresClearedRef.current = true;
+
+  setGameMode('group');
+  resetP2HumanDefault();
+  setCategorySelectionMode(false);
+};
+
+const handleRandomMatch = () => {
+  setScores({ player1: 0, player2: 0 });
+  scoresClearedRef.current = true;
+
+  setGameMode('random');
+  resetP2HumanDefault();
+  setCategorySelectionMode(false);
+};
+
+  /* ------- ����� �� ���� ������ ����� ������? ------- */
+  
+const canBuzzFor = useCallback((player) => {
+  if (selectedCategory == null || gameOver || dropOwner !== null) return false;
+  if (lockBuzzRef.current) return false;
+  if (attemptedThisQRef.current.has(player)) return false;
+  if (needsRoom) {
+    if (!mySeat || player !== mySeat) return false;
+  }
+  if (!buzzedPlayer && !secondChance) {
+    return !typingStarted;
+  }
+  if (buzzedPlayer && !secondChance) {
+    if (player === buzzedPlayer) return false;
+    if (buzzQueue.includes(player)) return false;
+    if (!firstBuzzAt) return true;
+    const withinWindow = Date.now() - firstBuzzAt <= BUZZ_WINDOW_MS;
+    return withinWindow && !typingStarted;
+  }
+  return false;
+}, [
+  selectedCategory, gameOver, dropOwner,
+  needsRoom, mySeat,
+  lockBuzzRef, attemptedThisQRef,
+  buzzedPlayer, secondChance, buzzQueue, firstBuzzAt, typingStarted
+]);
+
+
+  /* ------- BUZZ ------- */
+  const handleBuzz = useCallback((player) => {
+    if (!canBuzzFor(player)) return;
+
+    clearTimeout(buzzWaitRef.current);
+    setNoBuzzStreak(0);
+
+    setBuzzQueue((q) => {
+      if (q.includes(player)) return q;
+      const next = [...q, player].slice(0, 2);
+      return next;
+    });
+
+    if (!buzzedPlayer && !secondChance) {
+      setBuzzedPlayer(player);
+      setFirstBuzzAt(Date.now());
+    }
+    if (!buzzedPlayer && !secondChance) {
+  pushRoom({ buzzedPlayer: player });
+}
+
+
+    if (soundEnabled && buzzSound.current) {
+      try {
+        const el = buzzSound.current;
+        el.pause(); el.currentTime = 0; el.load();
+        el.play().catch(() => {});
+      } catch {}
+    }
+  }, [canBuzzFor, buzzedPlayer, secondChance, soundEnabled]);
+
+  /* ------- ������� � ���������� ������� ------- */
+const advanceToNextQuestion = useCallback((nextCurrentPlayer) => {
+  const newCurrentPlayer = nextCurrentPlayer ?? (currentPlayer === 1 ? 2 : 1);
+  // ����� ��������� �����
+setShowAnswer(false);
+setBuzzedPlayer(null);
+setSecondChance(null);
+setBuzzQueue([]);
+setPlayerAnswer('');
+setRevealAnswer(null);
+setAnswerForQText(null);
+ setDropOwner(null);
+ setCurrentPlayer(newCurrentPlayer);
+
+// ������: ������ ���� �������� ������ � ����� � �������.
+ if (needsRoom && !isHost) return;
+
+ if (selectedCategory != null) {
+  const idx = pickUniqueIndex(selectedCategory);
+  setCurrentQuestionIndex(idx);
+  pushRoom({ board, currentPlayer: newCurrentPlayer, currentQuestionIndex: idx, buzzedPlayer: null });
+} else {
+  setCurrentQuestionIndex(0);
+ pushRoom({ board, currentPlayer: newCurrentPlayer, buzzedPlayer: null });
+}
+}, [board, selectedCategory, pickUniqueIndex, currentPlayer]);
+
+
+
+  const advanceToNextQuestionWithDelay = useCallback((ms, feedbackObj, nextCurrentPlayer) => {
+    clearTimeout(nextQTimerRef.current);
+    setShowFeedback(feedbackObj || null);
+    nextQTimerRef.current = setTimeout(() => {
+      setShowFeedback(null);
+      advanceToNextQuestion(nextCurrentPlayer);
+    }, ms);
+  }, [advanceToNextQuestion]);
+
+  /* ------- ����� ------- */
+  const handleAnswerSubmit = useCallback((forcedAnswer) => {
+    const isForced = typeof forcedAnswer !== 'undefined';
+    const currentAnsweringPlayer = buzzedPlayer || secondChance;
+    if (!currentAnsweringPlayer) return;
+// ��������, ��� ���� ����� ��� �������� �� ���� �������
+attemptedThisQRef.current.add(currentAnsweringPlayer);
+    clearInterval(timerRef.current);
+
+    const userAnswer = (forcedAnswer ?? playerAnswer ?? '').trim();
+    const correctAnswer = (currentQuestion.answer || '').trim();
+    const pid = currentAnsweringPlayer === 1 ? 'player1' : 'player2';
+
+    if (isCorrect(userAnswer, correctAnswer)) {
+      playCorrectSound();
+     setScores(prev => {
+  const next = {
+    ...prev,
+    [`player${currentAnsweringPlayer}`]: prev[`player${currentAnsweringPlayer}`] + 10
+  };
+  pushRoom({
+    scores: next,
+    buzzedPlayer: null // ����� ������ �����, ������ ����� ���/������
+  });
+  return next;
+});
+
+      statsAnswer(pid, { isCorrect: true });
+      setDropOwner(currentAnsweringPlayer);
+      setShowAnswer(true);
+      setShowFeedback({ type: 'correct', player: currentAnsweringPlayer });
+      setRevealAnswer(correctAnswer);
+      setAnswerForQText((currentQuestion.question || '').toString());
+
+      setBuzzedPlayer(null);
+      setSecondChance(null);
+      setBuzzQueue([]);
+      setNoBuzzStreak(0);
+
+      if (isForced) setTimeout(() => setPlayerAnswer(''), 800);
+      else setPlayerAnswer('');
+    } else {
+      playWrongSound();
+      setScores(prev => {
+  const next = {
+    ...prev,
+    [`player${currentAnsweringPlayer}`]: Math.max(0, prev[`player${currentAnsweringPlayer}`] - 5)
+  };
+  pushRoom({ scores: next });
+  return next;
+});
+
+      statsAnswer(pid, { isCorrect: false });
+      setRevealAnswer(null);
+
+      const other = currentAnsweringPlayer === 1 ? 2 : 1;
+      const otherBuzzed = buzzQueue.includes(other);
+
+      if (buzzedPlayer && !secondChance && otherBuzzed) {
+        setBuzzedPlayer(null);
+        setSecondChance(other);
+        setShowFeedback({ type: 'handoff', nextPlayer: other });
+        resetTypingLocks();
+pushRoom({ buzzedPlayer: other });
+
+        
+      } else {
+        setBuzzedPlayer(null);
+ lockBuzzRef.current = true;
+        const nextCur = currentAnsweringPlayer === 1 ? 2 : 1;
+        advanceToNextQuestionWithDelay(NEXT_Q_DELAY, { type: 'no_second_buzz' }, nextCur);
+      }
+
+      if (isForced) setTimeout(() => setPlayerAnswer(''), 800);
+      else setPlayerAnswer('');
+    }
+  }, [
+    buzzedPlayer,
+    secondChance,
+    playerAnswer,
+    currentQuestion,
+    playCorrectSound,
+    playWrongSound,
+    statsAnswer,
+    buzzQueue,
+    advanceToNextQuestionWithDelay,
+    resetTypingLocks
+  ]);
+/* ------- ���� �� ������� (������ �����) ------- */
+const handleColumnClick = useCallback((colIndex) => {
+  if (gameOver || selectedCategory == null) return;
+  if (dropAnim) return;                            // ���� ����� ���������� ����� � ������
+  if (dropOwner === null) return;                  // ��� ����� ������
+  if (buzzedPlayer !== null || secondChance !== null) return;
+
+  // ������� ����� ������ ��������� ������ � �������
+  const rowIndex = getDropRowIdx(board, colIndex); // lastIndexOf(null) � �������
+  if (rowIndex < 0) return;
+
+  const player = dropOwner;
+
+  // �������� �������
+  startDrop(colIndex, rowIndex, player);
+
+  // ������������ �������� ����� �����
+  const newBoard = board.map((col, i) =>
+    i === colIndex ? col.map((v, r) => (r === rowIndex ? player : v)) : col.slice()
+  );
+
+  setBoard(newBoard);
+  // ����� �������������� � ��������, ����� onValue �� ���� ��������� ���
+  pushRoom({ board: newBoard });
+
+  setLastMove({ col: colIndex, row: rowIndex, t: Date.now() });
+
+  // ����
+  try {
+    if (soundEnabled && dropSound.current) {
+      dropSound.current.currentTime = 0;
+      dropSound.current.play().catch(() => {});
+    }
+  } catch {}
+
+  // �������� ������
+  const { hasWinner, line } = checkWinner(newBoard, colIndex, rowIndex, player);
+  if (hasWinner) {
+    clearInterval(timerRef.current);
+    setGameOver(true);
+    setWinner(player);
+    setWinningLine(line);
+    playWinSound();
+
+    setDropOwner(null);
+    setShowAnswer(false);
+    setRevealAnswer(null);
+    setAnswerForQText(null);
+    setBuzzQueue([]);
+
+    gameEnd(player === 1 ? 'player1' : 'player2');
+
+    pushRoom({ board: newBoard, gameOver: true, winner: player });
+    return;
+  }
+
+  // �������� �� �����
+  const full = newBoard.every(c => c.every(cell => cell !== null));
+  if (full) {
+    setGameOver(true);
+    setWinner('draw');
+    setDropOwner(null);
+    setShowAnswer(false);
+    setRevealAnswer(null);
+    setAnswerForQText(null);
+    setBuzzQueue([]);
+    pushRoom({ board: newBoard, gameOver: true, winner: 'draw' });
+    return;
+  }
+
+  // ������� ��������� ����: ����� ������ �������, ������� ��� � ����� ����� ������
+  setDropOwner(null);
+  const newCurrentPlayer = currentPlayer === 1 ? 2 : 1;
+  setCurrentPlayer(newCurrentPlayer);
+  setShowAnswer(false);
+  setBuzzQueue([]);
+  setNoBuzzStreak(0);
+
+  if (selectedCategory != null) {
+    const idx = pickUniqueIndex(selectedCategory);
+    setCurrentQuestionIndex(idx);
+    pushRoom({
+      board: newBoard,
+      currentPlayer: newCurrentPlayer,
+      currentQuestionIndex: idx,
+      buzzedPlayer: null
+    });
+  } else {
+    pushRoom({
+      board: newBoard,
+      currentPlayer: newCurrentPlayer,
+      buzzedPlayer: null
+    });
+  }
+
+  setRevealAnswer(null);
+  setAnswerForQText(null);
+  resetTypingLocks();
+}, [
+  board, gameOver, selectedCategory, dropAnim, dropOwner,
+  buzzedPlayer, secondChance, soundEnabled, checkWinner,
+  playWinSound, gameEnd, currentPlayer, pickUniqueIndex, resetTypingLocks
+]);
+
+
+  /* ------- TIMEOUT ------- */
+  const handleTimeout = useCallback(() => {
+  const currentAnsweringPlayer = buzzedPlayer || secondChance;
+  if (!currentAnsweringPlayer) return;
+  // ������� = �������������� �������
+  attemptedThisQRef.current.add(currentAnsweringPlayer);
+
+  if (buzzedPlayer && !secondChance) {
+    const other = buzzedPlayer === 1 ? 2 : 1;
+    const otherBuzzed = buzzQueue.includes(other);
+    if (otherBuzzed) {
+      setBuzzedPlayer(null);
+      setSecondChance(other);
+      setShowFeedback({ type: 'handoff', nextPlayer: other });
+      resetTypingLocks();
+      pushRoom({ buzzedPlayer: other });
+    } else {
+      const nextCur = currentAnsweringPlayer === 1 ? 2 : 1;
+      advanceToNextQuestionWithDelay(NEXT_Q_DELAY, { type: 'timeout_nobuzz' }, nextCur);
+    }
+  } else {
+    setBuzzedPlayer(null);
+lockBuzzRef.current = true;
+    const nextCur = currentAnsweringPlayer === 1 ? 2 : 1;
+    advanceToNextQuestionWithDelay(NEXT_Q_DELAY, { type: 'timeout' }, nextCur);
+  }
+
+  setPlayerAnswer('');
+  setRevealAnswer(null);
+  setShowAnswer(false);
+  setAnswerForQText(null); // < ��������
+}, [buzzedPlayer, secondChance, buzzQueue, advanceToNextQuestionWithDelay, resetTypingLocks]);
+
+
+  /* ------- TIMER ------- */
+  useEffect(() => {
+    if (!gameOver && (buzzedPlayer || secondChance) && selectedCategory != null) {
+      setTimer(ANSWER_TIME);
+      clearInterval(timerRef.current);
+      timerRef.current = setInterval(() => {
+        setTimer((t) => {
+          if (t <= 1) {
+            clearInterval(timerRef.current);
+            handleTimeout();
+            return 0;
+          }
+          return t - 1;
+        });
+      }, 1000);
+    }
+    return () => clearInterval(timerRef.current);
+  }, [buzzedPlayer, secondChance, gameOver, selectedCategory, handleTimeout]);
+
+  // ��� ������ ������� ����� �������� � ��������� �������
+  useEffect(() => {
+    if (!typingStarted && (buzzedPlayer || secondChance) === 1 && playerAnswer.trim().length > 0) {
+      setTypingStarted(true);
+    }
+  }, [playerAnswer, buzzedPlayer, secondChance, typingStarted]);
+
+  // ��� ������ ��� �������� ���� ���-�� � ���� ��������� �������
+  useEffect(() => {
+    if (!typingStarted && (buzzedPlayer || secondChance) === 2 && botTyped.trim().length > 0) {
+      setTypingStarted(true);
+    }
+  }, [botTyped, buzzedPlayer, secondChance, typingStarted]);
+
+  /* ------- 10 ������ �� ���� �����?� -> ����� ��������� ------- */
+  useEffect(() => {
+    if (selectedCategory != null && !gameOver && dropOwner === null && !buzzedPlayer && !secondChance) {
+      clearTimeout(buzzWaitRef.current);
+      buzzWaitRef.current = setTimeout(() => {
+        setBuzzQueue([]);
+        setSpinDone(false);
+        setShowFeedback({ type: 'category_switch' });
+        resetTypingLocks();
+        spinCategory();
+      }, 10000);
+    } else {
+      clearTimeout(buzzWaitRef.current);
+    }
+    return () => clearTimeout(buzzWaitRef.current);
+  }, [selectedCategory, gameOver, dropOwner, buzzedPlayer, secondChance, isSpinning, spinCategory, resetTypingLocks]);
+
+  // ��� ������ ������ ������� (�������� ������) � ���� ����� �� ��������, ��������, ��� ����� �����
+  useEffect(() => {
+    if (selectedCategory != null && dropOwner === null && !buzzedPlayer && !secondChance) {
+      resetTypingLocks();
+    }
+  }, [currentQuestionIndex, selectedCategory, dropOwner, buzzedPlayer, secondChance, resetTypingLocks]);
+// ���������� �����, ����� ���-�� ����� �� ������
+
+useEffect(() => {
+  const ap = buzzedPlayer || secondChance;
+  if (ap && inputRef.current && (!needsRoom || mySeat === ap)) {
+    inputRef.current.focus();
+  }
+}, [buzzedPlayer, secondChance, needsRoom, mySeat]);
+/* ------- ������� ������� ------- */
+  useEffect(() => {
+    const h = (e) => {
+      if (categorySelectionMode) return;
+      if (selectedCategory == null || gameOver) return;
+      if (e.key === '1' && canBuzzFor(1)) handleBuzz(1);
+      else if (e.key === '2' && canBuzzFor(2)) handleBuzz(2);
+      else if (e.key === 'Enter' && (buzzedPlayer || secondChance) && playerAnswer.trim()) handleAnswerSubmit();
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [categorySelectionMode, selectedCategory, gameOver, buzzedPlayer, secondChance, playerAnswer, handleBuzz, handleAnswerSubmit, canBuzzFor]);
+
+  /* ------- ���: ���� � ����� (������ � quick) ------- */
+  const BOT = {
+  buzzChance: 0.7,
+  buzzDelay: [400, 3200],
+  answerDelay: [800, 4000],
+  correctChance: 0.65, // ���� 0.55
+  };
+  const randMs = (min, max) => Math.floor(min + Math.random() * (max - min));
+
+  // ��� �������� ������
+  useEffect(() => {
+    if (gameMode !== 'quick') return;
+    if (selectedCategory == null || gameOver) return;
+    if (dropOwner !== null) return;
+
+    clearTimeout(botBuzzTimer.current);
+
+    if (Math.random() >= BOT.buzzChance) return;
+
+    const delay = randMs(BOT.buzzDelay[0], BOT.buzzDelay[1]);
+    botBuzzTimer.current = setTimeout(() => {
+      if (canBuzzFor(2)) handleBuzz(2);
+    }, delay);
+
+    return () => clearTimeout(botBuzzTimer.current);
+  }, [gameMode, selectedCategory, gameOver, dropOwner, canBuzzFor, handleBuzz, currentQuestionIndex]);
+
+  // ���� ��� ������ �������� � �� ������ ����� ���
+  useEffect(() => {
+    clearTimeout(botActionTimerRef.current);
+    const answering = buzzedPlayer || secondChance;
+
+    if (gameMode !== 'quick' || answering !== 2 || gameOver || selectedCategory == null) return;
+
+    const delay = randMs(BOT.answerDelay[0], BOT.answerDelay[1]);
+
+    botActionTimerRef.current = setTimeout(() => {
+      const willBeCorrect = Math.random() < BOT.correctChance;
+      const ans = willBeCorrect ? (currentQuestion.answer || '') : (lang === 'he' ? '?? ????' : '�� ����');
+
+      setBotTyped(ans);               // �������� ������ � ���� ����
+      setTimeout(() => handleAnswerSubmit(ans), 600);
+    }, delay);
+
+    return () => clearTimeout(botActionTimerRef.current);
+  }, [
+    gameMode,
+    buzzedPlayer,
+    secondChance,
+    selectedCategory,
+    gameOver,
+    currentQuestion,
+    handleAnswerSubmit,
+    lang
+  ]);
+
+  /* ------- ����-������ ����� ����� ����� ����������� ������ (����� + �������) ------- */
+useEffect(() => {
+  if (gameMode !== 'quick' || dropOwner !== 2 || gameOver || selectedCategory == null) return;
+
+  let cancelled = false;
+
+  const tryDrop = () => {
+    if (cancelled) return;
+
+    // �� ������ ������ ������� ������
+    setBuzzedPlayer(null);
+    setSecondChance(null);
+    resetTypingLocks();
+
+    // 1) ����� �����
+    let c = pickSmartColumn(board, 2, 1);
+
+    // 2) fallback � ������ ��������� �������
+    if (c == null) {
+      for (let i = 0; i < COLS; i++) {
+        if (board?.[i] && board[i].lastIndexOf(null) !== -1) { c = i; break; }
+      }
+    }
+
+    // 3) ������ ������ � ������� ����� ������, ����� �� ���������
+    if (c == null) {
+      setDropOwner(null);
+      return;
+    }
+
+    try { handleColumnClick(c); } catch {}
+  };
+
+  // �������� ������ + 2 ������������ �������
+  const t1 = setTimeout(tryDrop, BOT_DROP_DELAY_MS);
+  const t2 = setTimeout(tryDrop, BOT_DROP_DELAY_MS + 1500);
+  const t3 = setTimeout(tryDrop, BOT_DROP_DELAY_MS + 3000);
+
+  return () => { cancelled = true; clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
+}, [dropOwner, gameMode, board, gameOver, selectedCategory, handleColumnClick, resetTypingLocks]);
+
+
+  /* ------- ��������� ����� ------- */
+ const backHome = useCallback(() => {
+  resetToHome();
+}, [resetToHome]);
+
+
+  const isWinningCell = (col, row) => winningLine.some(cell => cell.col === col && cell.row === row);
+  const onHome = categorySelectionMode;
+useEffect(() => {
+  if (onHome && showFeedback !== null) {
+    setShowFeedback(null);
+  }
+}, [onHome, showFeedback]);
+
+
+  const answeringPlayer = buzzedPlayer || secondChance;
+
+  const timerPct = Math.max(0, Math.min(100, Math.round((timer / ANSWER_TIME) * 100)));
+  const timerColor = timer <= 5 ? 'bg-red-500' : timer <= 9 ? 'bg-amber-400' : 'bg-yellow-400';
+
+  const winnerName =
+    winner && winner !== 'draw'
+      ? (winner === 1 ? playerNames[1] : playerNames[2]) || (lang === 'he' ? '????' : '�����')
+      : '';
+
+  const firstResponder = buzzQueue[0] || null;
+  const secondResponder = buzzQueue[1] || null;
+    // ��� �������� ����
+  // === HUD: ������ ������ ������/����� ===
+const hudState = (() => {
+  const nameOf = (n) =>
+    (n === 1 ? playerNames[1] : playerNames[2]) || (lang === 'he' ? '????' : '�����');
+  const catNameById = (id) => i18n[lang].cat[categoryKeyById[id]];
+
+  // 1) ����� �������
+  if (showFeedback) {
+    switch (showFeedback.type) {
+      case 'category_switch':
+        return { kind: 'info',    text: lang==='he' ? '?? ??????? ???????�' : '?? �������� ����������' };
+      case 'category_chosen':
+        return { kind: 'info',    text: lang==='he' ? `?? ???????: ${catNameById(showFeedback.catId)} ?`
+                                                    : `?? �����: ${catNameById(showFeedback.catId)} ?` };
+      case 'correct':
+        return { kind: 'success', text: lang==='he' ? '? ????! ????? ?????? ?' : '? ���������! ������ ����� ?' };
+      case 'handoff':
+        return { kind: 'info',    text: lang==='he' ? `?? ???: ${nameOf(showFeedback.nextPlayer)}`
+                                                    : `?? ���: ${nameOf(showFeedback.nextPlayer)}` };
+      case 'no_second_buzz':
+        return { kind: 'info',    text: lang==='he' ? '? ???? ????' : '? ����� ������' };
+      case 'timeout_nobuzz':
+        return { kind: 'warn',    text: lang==='he' ? '? ??? ?????? � ???? ???? ?'
+                                                    : '? ��� ������� � ����� ������ ?' };
+      case 'timeout':
+        return { kind: 'warn',    text: lang==='he' ? '? ?? ????' : '? ����� �����' };
+      default:
+        return { kind: 'info', text: i18n[lang].idleHint, idle: true };
+    }
+  }
+
+  // 2) ��� ������ ������� � ���������� ������� ������� ��������
+  if (buzzedPlayer || secondChance) {
+    const who = buzzedPlayer || secondChance;
+    return { kind: 'info', text: lang==='he' ? `?? ????: ${nameOf(who)}` : `?? ��������: ${nameOf(who)}` };
+  }
+  if (firstResponder && secondResponder) {
+    return {
+      kind: 'info',
+      text: lang==='he'
+        ? `? ?????: ${nameOf(firstResponder)} � ?? ???: ${nameOf(secondResponder)}`
+        : `? ������: ${nameOf(firstResponder)} � ?? �����: ${nameOf(secondResponder)}`
+    };
+  }
+  if (firstResponder) {
+    return {
+      kind: 'info',
+      text: lang==='he' ? `? ????? ???: ${nameOf(firstResponder)}` : `? ������ �����: ${nameOf(firstResponder)}`
+    };
+  }
+
+  // 3) ��������� ������
+  return { kind: 'info', text: i18n[lang].idleHint, idle: true };
+})();
+
+
+
+
+
+
+// ��������� HUD � ���� ��� ����������� ����:
+const hudHint = hudState.text;
+const hudKind = hudState.kind;
+const hudIdle = !!hudState.idle;
+
+
+  {/* HUD (bottom overlay) */}
+      {!onHome && (
+<MobileFooterHUD
+  hint={hudHint}
+  kind={hudKind}
+  idle={hudIdle}
+  onHome={backHome}
+  muted={!soundEnabled}
+  toggleMute={() => setSoundEnabled(v => !v)}
+  onRules={() => setShowRules(true)}
+/>
+
+)}
+
+      {/* FEEDBACK (mobile) */}
+   {false && !onHome && showFeedback && (
+        <div
+          className={`fixed top-3 left-3 sm:hidden z-50 p-3 rounded-xl shadow-lg backdrop-blur-md border text-sm
+    ${
+      showFeedback.type === 'correct'
+        ? 'bg-green-500/90 border-green-400'
+        : showFeedback.type.includes('wrong')
+        ? 'bg-red-500/90 border-red-400'
+        : showFeedback.type.includes('timeout')
+        ? 'bg-yellow-500/90 border-yellow-400'
+        : 'bg-blue-500/90 border-blue-400'
+    }`}
+        >
+          {showFeedback.type === 'correct' && (
+            <div className="text-white font-bold">
+              {format(t('correctShort'), { p: showFeedback.player })}
+            </div>
+          )}
+          {showFeedback.type === 'handoff' && (
+            <div className="text-white font-bold">
+              {lang==='he' ? `???? ??${showFeedback.nextPlayer === 1 ? playerNames[1] : playerNames[2]}` : `��������� �: ${showFeedback.nextPlayer === 1 ? playerNames[1] : playerNames[2]}`}
+            </div>
+          )}
+          {showFeedback.type === 'no_second_buzz' && (
+  <div className="text-white font-bold">{i18n[lang].nextQuestion}</div>
+)}
+{showFeedback.type === 'timeout_nobuzz' && (
+  <div className="text-white font-bold">{i18n[lang].nextQuestion}</div>
+)}
+
+          {showFeedback.type === 'category_switch' && (
+            <div className="text-white font-bold">
+              {t('catSwitch')}
+            </div>
+          )}
+        </div>
+      )}
+/* ROOM-GATE: removed (�������� ��� ������� ������ return) */
+{/* STATS MODAL */}
+      {openStatsFor && (
+        <PlayerStats
+          open={!!openStatsFor}
+          onClose={() => setOpenStatsFor(null)}
+          onReset={() => resetPlayer(openStatsFor)}
+          dir={lang === 'he' ? 'rtl' : 'ltr'}
+          playerName={playerNames[openStatsFor === 'player1' ? 1 : 2]}
+          stats={{
+            correctAnswers: stats[openStatsFor]?.correct ?? 0,
+            wrongAnswers:   stats[openStatsFor]?.incorrect ?? 0,
+            gamesWon:       stats[openStatsFor]?.gamesWon ?? 0,
+            totalPoints:    stats[openStatsFor]?.points ?? 0,
+          }}
+          labels={{
+            title:  t('statsTitle'),
+            close:  t('close'),
+            reset:  t('reset'),
+            correct: t('statsCorrect'),
+            wrong:   t('statsWrong'),
+            wins:    t('statsWins'),
+            points:  t('statsPts'),
+            tip:     t('statsTip'),
+          }}
+        />
+      )}
+{/* RULES MODAL (prettier + icons) */}
+{showRules && (
+  <div className="fixed inset-0 z-[115] flex items-center justify-center p-4">
+    <div
+      className="absolute inset-0 bg-black/60 animate-[backdropIn_200ms_ease-out]"
+      onClick={() => setShowRules(false)}
+    />
+   <div
+  dir={lang === 'he' ? 'rtl' : 'ltr'}
+  className="relative w-full max-w-2xl max-h-[min(92svh,720px)]
+             grid grid-rows-[1fr] rounded-3xl border border-white/20 bg-white/10 backdrop-blur-xl
+             shadow-2xl overflow-hidden animate-[modalIn_220ms_cubic-bezier(.2,.9,.2,1)]"
+>
+
+
+      {/* header */}
+      <div className="relative px-6 py-5">
+        <div className="absolute inset-x-0 -top-16 h-44 bg-gradient-to-br from-fuchsia-500/40 via-pink-500/30 to-amber-400/30 blur-2xl" />
+        <div className="relative flex items-center gap-3">
+          <div className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-white/20 border border-white/30 shadow-inner">
+            <Info className="text-white" size={20} />
+          </div>
+          <div>
+            <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+              {t('rules')}
+            </h3>
+            <p className="text-white/80 text-xs sm:text-sm">
+              {lang === 'he'
+                ? '?? ?? ????? ???? ??? ??????'
+                : '��, ��� ����� �����, ����� ������'}
+            </p>
+          </div>
+          <button
+            onClick={() => setShowRules(false)}
+            className="ml-auto shrink-0 rounded-xl px-3 py-1.5 bg-white/15 hover:bg-white/25 border border-white/20 text-sm"
+            aria-label={t('close')}
+          >
+            ?
+          </button>
+        </div>
+      </div>
+
+      {/* body */}
+      <div className="px-5 pb-5 overflow-y-auto">
+        {/* info cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+          <div className="rounded-2xl bg-white/12 border border-white/20 p-4 shadow">
+            <div className="flex items-center gap-2 mb-1">
+              <Timer size={16} className="opacity-80" />
+              <div className="text-xs uppercase tracking-wide text-white/70">
+                {lang === 'he' ? '?????' : '������'}
+              </div>
+            </div>
+            <div className="text-2xl font-extrabold">15s</div>
+            <div className="text-white/80 text-sm">{lang==='he'?'????? ??? ????':'�� ����� �� ������'}</div>
+          </div>
+
+          <div className="rounded-2xl bg-white/12 border border-white/20 p-4 shadow">
+            <div className="flex items-center gap-2 mb-1">
+              <Trophy size={16} className="opacity-80" />
+              <div className="text-xs uppercase tracking-wide text-white/70">
+                {lang === 'he' ? '??????' : '����'}
+              </div>
+            </div>
+            <div className="text-2xl font-extrabold">+10 / ?5</div>
+            <div className="text-white/80 text-sm">
+              {lang==='he'?'???? / ????':'�� ������ / �� ������'}
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white/12 border border-white/20 p-4 shadow">
+            <div className="flex items-center gap-2 mb-1">
+              <Target size={16} className="opacity-80" />
+              <div className="text-xs uppercase tracking-wide text-white/70">
+                {lang === 'he' ? '????' : '����'}
+              </div>
+            </div>
+            <div className="text-2xl font-extrabold">4??</div>
+            <div className="text-white/80 text-sm">
+              {lang==='he'?'????? 4 ???????? ????':'������� 4 ����� � ���'}
+            </div>
+          </div>
+        </div>
+
+        {/* steps */}
+        <div className="rounded-2xl bg-white/8 border border-white/15 p-4 sm:p-5">
+          <ol className="space-y-2 text-sm leading-relaxed">
+            <li className="flex items-start gap-2">
+              <span className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-white/20">1</span>
+              <span>
+                {lang==='he'
+                  ? '???? 1/2 ??? ???? � ?????? ????.'
+                  : '����� 1/2, ����� ����������� � ������ �������� ��������.'}
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-white/20">2</span>
+              <span>
+                {lang==='he'
+                  ? '?? 15 ????? ?????. ????: +10; ????: ?5.'
+                  : '�� ����� � 15 ������. �����: +10; ������: ?5.'}
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-white/20">3</span>
+              <span>
+                {lang==='he'
+                  ? '?? ?????? ???? ????? ??? ???? � ???? ???? ????.'
+                  : '���� ������ ������ � ������ ����� ������ � ����� ������ ��������� �������.'}
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-white/20">4</span>
+              <span>
+                {lang==='he'
+                  ? '????? ????? ????? ???? ????? ?????? ????.'
+                  : '���������� ����� ��� ����� ������� ����� �� ����.'}
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-white/20">5</span>
+              <span>
+                {lang==='he'
+                  ? '?? ??? ?????? � ??????? ??????? ????????.'
+                  : '���� ����� �� �������� � ��������� �������� �������������.'}
+              </span>
+            </li>
+          </ol>
+
+          {/* shortcuts */}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/12 border border-white/20 text-xs font-semibold">
+              <Keyboard size={14} className="opacity-80" />
+              1 / 2 � {lang==='he'?'???':'����'}
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/12 border border-white/20 text-xs font-semibold">
+              <Keyboard size={14} className="opacity-80" />
+              Enter � {lang==='he'?'?????':'��������� �����'}
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/12 border border-white/20 text-xs font-semibold">
+              <Keyboard size={14} className="opacity-80" />
+              Esc � {t('close')}
+            </span>
+          </div>
+        </div>
+
+        {/* footer */}
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            onClick={() => setShowRules(false)}
+            className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25"
+          >
+            {t('close')}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+)}
+
+      {/* WIN MODAL */}
+      {gameOver && winner && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/60" />
+          <div className="relative w-full max-w-xl bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-6 text-center shadow-2xl">
+            {winner === 'draw' ? (
+              <>
+                <div className="text-2xl font-extrabold mb-1">?? {t('draw')}</div>
+                <div className="text-white/90">{format(t('finalScore'), { s1: scores.player1, s2: scores.player2 })}</div>
+              </>
+            ) : (
+              <>
+                <div className="text-3xl font-extrabold text-yellow-300 drop-shadow mb-2">
+                  ?? {lang === 'he' ? `?? ?????, ${winnerName}!` : `�����������, ${winnerName}!`}
+                </div>
+                <div className="mt-2 text-emerald-200">
+                  {lang === 'he' ? '?????? ?????:' : '���� ����������:'}{' '}
+                  <span className="text-white font-extrabold">
+                    {winner === 1 ? scores.player1 : scores.player2}
+                  </span>
+                </div>
+              </>
+            )}
+
+            <div className="mt-5 flex flex-wrap gap-2 justify-center">
+              <button onClick={() => { if (needsRoom && roomId && !isHost) { update(ref(db, `rooms/${roomId}`), { _nextRoundRequest: Date.now() }).catch(() => {}); } else { resetForNewRound(); } }} className="px-4 py-2 rounded-lg bg-gradient-to-r from-green-500 to-blue-500 hover:from-green-600 hover:to-blue-600 font-semibold">
+                {lang === 'he' ? '????? ???' : '��������� �����'}
+              </button>
+              <button onClick={backHome} className="px-4 py-2 rounded-lg bg-white/15 hover:bg-white/25">
+                {t('newGameBtn')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+          {/* Audio + styles (wrapped to avoid adjacent JSX root error) */}
+      <>
+        <audio ref={correctSound} preload="auto">
+          <source src="/sounds/correct.mp3" type="audio/mpeg" />
+          <source src="/sounds/correct.ogg" type="audio/ogg" />
+        </audio>
+
+        <audio ref={wrongSound} preload="auto">
+          <source src="/sounds/wrong.mp3" type="audio/mpeg" />
+          <source src="/sounds/wrong.ogg" type="audio/ogg" />
+        </audio>
+
+        <audio ref={dropSound} preload="auto">
+          <source src="/sounds/drop.mp3" type="audio/mpeg" />
+          <source src="/sounds/drop.ogg" type="audio/ogg" />
+        </audio>
+
+        <audio ref={buzzSound} preload="auto">
+          <source src="/sounds/buzz.mp3" type="audio/mpeg" />
+          <source src="/sounds/buzz.ogg" type="audio/ogg" />
+        </audio>
+{/* TEMP: style off
+        {/* extra styles */}
+       <style>{`
+  @keyframes softPulse {
+    0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255,255,255,0)); }
+    50% { transform: scale(1.02); filter: drop-shadow(0 8px 18px rgba(255,255,255,0.15)); }
+  }
+  @keyframes modalIn {
+    0% { opacity: 0; transform: translateY(6px) scale(.98); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes backdropIn { 0% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes winGlow {
+    0%   { box-shadow: 0 0 0 rgba(250,204,21,0); transform: scale(1); }
+    60%  { box-shadow: 0 0 18px rgba(250,204,21,.8); transform: scale(1.05); }
+    100% { box-shadow: 0 0 10px rgba(250,204,21,.5); transform: scale(1.02); }
+  }
+  @keyframes answerGlow {
+    0%, 100% { box-shadow: 0 0 0 rgba(16,185,129,0); }
+    50%      { box-shadow: 0 0 18px rgba(16,185,129,0.35); }
+  }
+  .answerGlow { animation: answerGlow 1800ms ease-in-out infinite; }
+`}</style>
+
+</div>
+);
+};
+
+/* === ORIENTATION + PIN WRAPPER (single copy) === */
+const ACCESS_KEY = 'bff_access_ok_v3'; // ����� ����, ����� �� ������������� �� �������
+const TEST_PIN = '24061982f';            // ������ �������
+
+function RotateOverlay() {
+  return (
+    <div className="fixed inset-0 z-[9999] bg-black/85 text-white flex flex-col items-center justify-center p-6 text-center">
+      <div className="text-2xl font-bold mb-2">Rotate device</div>
+      <div className="text-sm text-white/80">Game is available only in landscape.</div>
+    </div>
+  );
+}
+
+function usePortrait() {
+  const [isPortrait, setIsPortrait] = useState(
+    typeof window !== 'undefined' && window.matchMedia('(orientation: portrait)').matches
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(orientation: portrait)');
+    const onChange = () => setIsPortrait(mq.matches);
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else mq.addListener(onChange);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener('change', onChange);
+      else mq.removeListener(onChange);
+    };
+  }, []);
+  return isPortrait;
+}
+
+function AccessGate({ onUnlock }) {
+  const [pin, setPin] = useState('');
+  const [err, setErr] = useState('');
+
+  const onSubmit = (e) => {
+    e.preventDefault();
+    if (pin.trim() === TEST_PIN) {
+      localStorage.setItem(ACCESS_KEY, '1');
+      onUnlock();
+    } else {
+      setErr('Wrong code');
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/70 backdrop-blur">
+      <div className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-xl">
+        <h2 className="text-xl font-bold mb-2">Access</h2>
+        <p className="text-sm text-gray-500 mb-4">Enter test PIN.</p>
+        <form onSubmit={onSubmit} className="space-y-3">
+          <input
+            type="password"
+            value={pin}
+            onChange={(e) => setPin(e.target.value)}
+            placeholder="PIN"
+            className="w-full border rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500"
+            autoFocus
+          />
+          {err && <div className="text-red-600 text-sm">{err}</div>}
+          <button type="submit" className="w-full px-4 py-2 rounded-xl bg-indigo-600 text-white font-semibold">
+            Continue
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+// === Orientation helpers (single copy)
+function useIsPortrait() {
+  const [isPortrait, setIsPortrait] = useState(
+    typeof window !== 'undefined' && window.matchMedia('(orientation: portrait)').matches
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(orientation: portrait)');
+    const onChange = () => setIsPortrait(mq.matches);
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else mq.addListener(onChange);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener('change', onChange);
+      else mq.removeListener(onChange);
+    };
+  }, []);
+  
+
+  return isPortrait;
+}
+
+
+function RotateBlock() {
+  return (
+    <div className="fixed inset-0 z-[9999] bg-black/85 text-white flex flex-col items-center justify-center p-6 text-center">
+      <div className="text-2xl font-bold mb-2">Rotate device</div>
+      <div className="text-sm text-white/80">Game is available only in landscape.</div>
+    </div>
+  );
+}
+
+function ProtectedApp() {
+  const isPortrait = useIsPortrait(); // defined above
+  const [unlocked, setUnlocked] = useState(() => localStorage.getItem(ACCESS_KEY) === '1');
+
+  if (isPortrait) return <RotateBlock />;                     // ��������� �������
+  if (!unlocked) return <AccessGate onUnlock={() => setUnlocked(true)} />; // PIN
+
+  return <TriviaGame />;
+}
+
+export default ProtectedApp;                      // ������������ default-�������
+
+

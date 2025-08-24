@@ -1,0 +1,117 @@
+diff --git a/src/TriviaGame.jsx b/src/TriviaGame.jsx
+--- a/src/TriviaGame.jsx
++++ b/src/TriviaGame.jsx
+@@ -355,7 +355,7 @@ const TriviaGame = () => {
+
+return (
+
+<div className="h-[100svh] overflow-hidden bg-gradient-to-br from-indigo-900 via-purple-900 to-pink-900 text-white p-2" dir={lang === 'he' ? 'rtl' : 'ltr'} lang={lang} style={{ paddingBottom: 'var(--kb-inset, 0px)' }}>
+
+return (
+
+<div className="h-[100svh] overflow-hidden bg-gradient-to-br from-indigo-900 via-purple-900 to-pink-900 text-white p-2" dir={lang === 'he' ? 'rtl' : 'ltr'} lang={lang} style={{ paddingBottom: 'calc(var(--kb-inset, 0px) + env(safe-area-inset-bottom, 0px))' }}>
+
+@@ -632,9 +632,9 @@
+
+     {/* Категории */}
+
+
+-<div className="shrink-0 w-full flex items-center justify-center mb-2">
+
+<div className="grid grid-cols-7 gap-1 sm:gap-2 max-w-5xl w-full px-2">
+     {/* Категории */}
+
+
++<div className="shrink-0 w-full flex items-center justify-center mb-2">
+
+<div className="grid grid-cols-7 gap-1 sm:gap-2 max-w-5xl w-full px-2"> {baseCategories.map((cat, i) => { const highlighted = spinHighlight === i; const nameKey = categoryKeyById[cat.id]; const active = selectedCategory === cat.id; const dimOthers = spinDone && selectedCategory !== null && !active; return (
+   <div
+
+   <div
+     key={cat.id}
+
+     className={`relative rounded-xl p-2.5 sm:p-3.5 shadow-lg border transition-all bg-gradient-to-br ${cat.color}
+
+     className={`group relative rounded-xl p-2 sm:p-3 shadow-lg border transition-all bg-gradient-to-br ${cat.color}
+                 ${highlighted ? 'ring-4 ring-yellow-300 scale-[1.03]' : 'ring-2 ring-transparent'}
+                 ${dimOthers ? 'opacity-45 blur-[1px] saturate-75' : 'opacity-100'}
+                 select-none`}
+     title={i18n[lang].cat[nameKey]}
+   >
+
+     <div className="text-xl sm:text-2xl mb-0.5 text-center">{cat.icon}</div>
+
+     <div className="font-bold text-[11px] sm:text-[13px] leading-tight text-center">
+
+       {i18n[lang].cat[nameKey]}
+
+     </div>
+
+     {/* иконка — всегда видна */}
+
+     <div className="text-xl sm:text-2xl text-center">{cat.icon}</div>
+
+     {/* подпись: скрыта на xs, видна на sm+; обрезка, чтобы не ломать сетку */}
+
+     <div className="hidden sm:block font-bold text-[12px] sm:text-[13px] leading-tight text-center truncate">
+
+       {i18n[lang].cat[nameKey]}
+
+     </div>
+
+     {/* tooltip на hover/focus для desktop */}
+
+     <div className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-1 rounded-md bg-black/75 text-white text-[10px] leading-none hidden group-hover:block whitespace-nowrap">
+
+       {i18n[lang].cat[nameKey]}
+
+     </div>
+     {active && <div className="absolute inset-0 rounded-xl ring-4 ring-yellow-300/80 pointer-events-none" />}
+   </div>
+ );
+
+
+})}
+
+{/* Плитка «Выбрать категорию» */}
+
+<button
+
+{/* Плитка «Выбрать категорию» */}
+
+<button
+onClick={spinCategory}
+disabled={isSpinning || (selectedCategory != null && !gameOver)}
+
+ className="relative rounded-xl p-2.5 sm:p-3.5 shadow-lg border transition-all
+
+ className="group relative rounded-xl p-2 sm:p-3 shadow-lg border transition-all
+            bg-white/10 hover:bg-white/20 ring-2 ring-transparent
+            disabled:opacity-60 disabled:cursor-not-allowed select-none"
+ title={t('chooseCategory')}
+
+ <div className="flex items-center justify-center text-xl sm:text-2xl mb-0.5">
+
+ <div className="flex items-center justify-center text-xl sm:text-2xl">
+   <Shuffle size={18} />
+ </div>
+
+ <div className="font-bold text-[11px] sm:text-[13px] leading-tight text-center">
+
+   {isSpinning ? t('choosing') : t('chooseCategory')}
+
+ </div>
+
+ <div className="hidden sm:block font-bold text-[12px] sm:text-[13px] leading-tight text-center truncate">
+
+   {isSpinning ? t('choosing') : t('chooseCategory')}
+
+ </div>
+
+ <div className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-1 rounded-md bg-black/75 text-white text-[10px] leading-none hidden group-hover:block whitespace-nowrap">
+
+   {isSpinning ? t('choosing') : t('chooseCategory')}
+
+ </div>
+
+</button> </div>

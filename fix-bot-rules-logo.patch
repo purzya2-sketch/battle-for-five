@@ -1,0 +1,116 @@
+diff --git a/src/TriviaGame.jsx b/src/TriviaGame.jsx
+--- a/src/TriviaGame.jsx
++++ b/src/TriviaGame.jsx
+@@ -50,6 +50,9 @@
+ import { usePlayerStats } from './usePlayerStats';
+ 
+ const TriviaGame = () => {
++  const [dropping, setDropping] = useState(false);
++  const dropAnimTimeoutRef = useRef(null);
++
+   const [gameOver, setGameOver] = useState(false);
+   const [winner, setWinner] = useState(null);
+   const [soundEnabled, setSoundEnabled] = useState(true);
+@@ -300,6 +303,11 @@
+   const startDrop = (col, row, player) => {
+     const wrap = gridRef.current;
++    setDropping(true);
++
++    clearTimeout(dropAnimTimeoutRef.current);
++    dropAnimTimeoutRef.current = setTimeout(() => { setDropAnim(null); setDropping(false); }, 1200);
++
+     if (!wrap) return;
+     const firstCell = wrap.querySelector('[data-cell]');
+     const cellRect = firstCell ? firstCell.getBoundingClientRect() : null;
+@@ -450,6 +458,7 @@
+   const handleColumnClick = useCallback((colIndex) => {
+     if (gameOver || selectedCategory == null) return;
+     if (dropOwner === null) return;
++    if (dropping) return;
+     if (buzzedPlayer !== null || secondChance !== null) return;
+ 
+     const col = board[colIndex].slice();
+@@ -900,11 +909,17 @@
+               {/* Bot buzzer */}
+-              <div className="mt-1 mb-3 flex justify-center">
+-                <button onClick={() => handleBuzz(2)} disabled={!canBuzzFor(2)} className="w-16 h-16 rounded-full bg-red-500">
+-                  <span className="sr-only">{t('wantAnswer')}</span>
+-                </button>
+-              </div>
++              {gameMode !== 'quick' ? (
++                <div className="mt-1 mb-3 flex justify-center">
++                  <button onClick={() => handleBuzz(2)} disabled={!canBuzzFor(2)} className="w-16 h-16 rounded-full bg-red-500">
++                    <span className="sr-only">{t('wantAnswer')}</span>
++                  </button>
++                </div>
++              ) : (
++                <div className="mt-1 mb-3 text-xs opacity-80">
++                  Bot buzzes automatically
++                </div>
++              )}
+@@ -920,10 +935,16 @@
+-                <input type="text" value={playerAnswer} onChange={(e) => setPlayerAnswer(e.target.value)} />
+-                <button onClick={() => handleAnswerSubmit()}>{t('answerBtn')}</button>
++                {gameMode === 'quick' ? (
++                  <div className="rounded-lg px-3 py-2 bg-white/10 border border-white/20 text-sm">
++                    <span className="opacity-80">{botTyped || 'Bot is thinking…'}</span>
++                  </div>
++                ) : (
++                  <>
++                    <input type="text" value={playerAnswer} onChange={(e) => setPlayerAnswer(e.target.value)} />
++                    <button onClick={() => handleAnswerSubmit()}>{t('answerBtn')}</button>
++                  </>
++                )}
+diff --git a/public/index.html b/public/index.html
+--- a/public/index.html
++++ b/public/index.html
+@@ -5,6 +5,10 @@
+   <head>
+     <meta charset="utf-8" />
+     <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
++    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
++    <meta name="theme-color" content="#111827" />
++    <link rel="icon" href="%PUBLIC_URL%/logo.png" />
++    <link rel="apple-touch-icon" href="%PUBLIC_URL%/logo.png" />
+     <title>Battle For Four</title>
+   </head>
+   <body>
+diff --git a/public/manifest.json b/public/manifest.json
+--- a/public/manifest.json
++++ b/public/manifest.json
+@@ -1,7 +1,20 @@
+ {
+-  "short_name": "Battle4",
+-  "name": "Battle For Four",
+-  "icons": [
+-    {
+-      "src": "favicon.ico",
+-      "sizes": "64x64 32x32 24x24 16x16",
+-      "type": "image/x-icon"
+-    }
+-  ],
+-  "start_url": ".",
+-  "display": "standalone",
+-  "theme_color": "#000000",
+-  "background_color": "#ffffff"
++  "short_name": "BFF",
++  "name": "Battle For Four",
++  "icons": [
++    {
++      "src": "logo.png",
++      "sizes": "192x192",
++      "type": "image/png"
++    },
++    {
++      "src": "logo.png",
++      "sizes": "512x512",
++      "type": "image/png",
++      "purpose": "any maskable"
++    }
++  ],
++  "start_url": ".",
++  "display": "standalone",
++  "orientation": "landscape",
++  "theme_color": "#111827",
++  "background_color": "#111827"
+ }

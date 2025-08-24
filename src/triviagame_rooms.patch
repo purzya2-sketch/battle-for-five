@@ -1,0 +1,168 @@
+*** Begin Patch
+*** Update File: src/TriviaGame.jsx
+@@
+   /* =================== GAME =================== */
+  
+   const TriviaGame = () => {
+@@
+-  // Режим игры
+-  const [gameMode, setGameMode] = useState(null); // 'quick' | 'local' | 'group' | 'random' | null
++  // Режим игры
++  const [gameMode, setGameMode] = useState(null); // 'quick' | 'local' | 'group' | 'random' | null
++  const needsRoom = gameMode === 'group' || gameMode === 'random';
+@@
+-  const [roomId, setRoomId] = useState("");
++  const [roomId, setRoomId] = useState("");
+   const [playerName, setPlayerName] = useState("");
+   const [connected, setConnected] = useState(false);
+   // нужно для players и моего номера
+   const [players, setPlayers] = useState({});
+   const [myNum, setMyNum] = useState(null);
++  // UI ввода кода комнаты / роль
++  const [roomInput, setRoomInput] = useState('');
++  const [isHost, setIsHost] = useState(false);
++  const genRoomCode = () => Math.random().toString(36).slice(2, 8).toUpperCase();
+@@
+   const roomRef = roomId ? ref(db, `rooms/${roomId}`) : null;
+   // безопасно записать патч в комнату
+   const pushRoom = (patch) => {
+     if (roomRef) update(roomRef, { ...patch, _ts: Date.now() });
+   };
++
++  // --- создание/вход в комнату (минимум) ---
++  const createRoom = useCallback(async () => {
++    await authReady?.();
++    const code = genRoomCode();
++    setRoomId(code);
++    setIsHost(true);
++
++    const emptyBoard = Array(COLS).fill(null).map(() => Array(ROWS).fill(null));
++    await set(ref(db, `rooms/${code}`), {
++      createdAt: Date.now(),
++      host: 'host',
++      scores: { player1: 0, player2: 0 },
++      board: emptyBoard,
++      currentPlayer: 1,
++      selectedCategory: null,
++      currentQuestionIndex: 0,
++      buzzedPlayer: null,
++      gameOver: false,
++      winner: null,
++      _ts: Date.now(),
++    });
++    setConnected(true);
++    setCategorySelectionMode(false);
++  }, []);
++
++  const joinRoom = useCallback(async () => {
++    const code = roomInput.trim().toUpperCase();
++    if (!code) return;
++    await authReady?.();
++    setIsHost(false);
++    setRoomId(code);
++    setConnected(true);           // позволяем пройти гейт; данные подтянет listener
++    setCategorySelectionMode(false);
++  }, [roomInput]);
++
++  // --- подписка на состояние комнаты ---
++  useEffect(() => {
++    if (!roomId) return;
++    const r = ref(db, `rooms/${roomId}`);
++    const unsub = onValue(r, (snap) => {
++      const data = snap.val();
++      if (!data) return;
++      setConnected(true);
++      setBoard(data.board || Array(COLS).fill(null).map(() => Array(ROWS).fill(null)));
++      setScores(data.scores || { player1: 0, player2: 0 });
++      setCurrentPlayer(data.currentPlayer ?? 1);
++      setSelectedCategory(data.selectedCategory ?? null);
++      setCurrentQuestionIndex(data.currentQuestionIndex ?? 0);
++      setBuzzedPlayer(data.buzzedPlayer ?? null);
++      setGameOver(!!data.gameOver);
++      setWinner(data.winner ?? null);
++    });
++    return () => { try { unsub && unsub(); } catch {} };
++  }, [roomId]);
+@@
+-const handleQuickPlay = () => {
++const handleQuickPlay = () => {
+   setGameMode('quick');
+   setPlayerNames((prev) => ({ ...prev, 2: getBotLabel(lang) }));
+   setCategorySelectionMode(false);
+ };
+ 
+-const handleCreateLocal  = () => { setGameMode('local');  resetP2HumanDefault(); setCategorySelectionMode(false); };
+-const handleCreateGroup  = () => { setGameMode('group');  resetP2HumanDefault(); setCategorySelectionMode(false); };
+-const handleRandomMatch  = () => { setGameMode('random'); resetP2HumanDefault(); setCategorySelectionMode(false); };
++const handleCreateLocal  = () => { setGameMode('local');  resetP2HumanDefault(); setCategorySelectionMode(false); };
++// онлайн-режимы показывают гейт и сбрасывают прошлую комнату
++const handleCreateGroup  = () => { setGameMode('group');  resetP2HumanDefault(); setRoomId(''); setConnected(false); setCategorySelectionMode(false); };
++const handleRandomMatch  = () => { setGameMode('random'); resetP2HumanDefault(); setRoomId(''); setConnected(false); setCategorySelectionMode(false); };
+@@
+-  const backHome = useCallback(() => {
+-    resetToHome();
+-  }, [resetToHome]);
++  const backHome = useCallback(() => {
++    // выходим из комнаты и полностью сбрасываем
++    setRoomId('');
++    setConnected(false);
++    setIsHost(false);
++    setRoomInput('');
++    resetToHome();
++  }, [resetToHome]);
+@@
+-const hudHint = hudState.text;
+-const hudKind = hudState.kind;
+-const hudIdle = !!hudState.idle;
+-
+-
+-
+-return !connected ? (
+-  /* === ЭКРАН ПОДКЛЮЧЕНИЯ (вставь сюда тот же JSX, что был в удалённом if) === */
+-  <div className="min-h-screen flex items-center justify-center p-6">…</div>
+-) : (
++const hudHint = hudState.text;
++const hudKind = hudState.kind;
++const hudIdle = !!hudState.idle;
++
++// --- ГЕЙТ ПОДКЛЮЧЕНИЯ: только для онлайн-режимов ---
++if (needsRoom && !connected) {
++  return (
++    <div className="min-h-screen flex items-center justify-center p-6 bg-gradient-to-br from-indigo-900 via-purple-900 to-pink-900 text-white">
++      <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-white/10 backdrop-blur p-4 text-center shadow-xl">
++        <h2 className="text-lg font-extrabold mb-3">
++          {lang === 'he' ? '🎮 משחק אונליין' : '🎮 Онлайн-игра'}
++        </h2>
++        <button
++          onClick={createRoom}
++          className="w-full px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 font-bold mb-3"
++        >
++          {lang === 'he' ? 'צור חדר' : 'Создать комнату'}
++        </button>
++        <div className="flex gap-2">
++          <input
++            value={roomInput}
++            onChange={(e) => setRoomInput(e.target.value)}
++            placeholder={lang === 'he' ? 'קוד חדר…' : 'Код комнаты…'}
++            className="flex-1 px-3 py-2 rounded-lg bg-white text-gray-900 placeholder-gray-500"
++          />
++          <button
++            onClick={joinRoom}
++            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold"
++          >
++            {lang === 'he' ? 'הצטרף' : 'Войти'}
++          </button>
++        </div>
++        <button
++          onClick={() => { setGameMode(null); setCategorySelectionMode(true); }}
++          className="mt-3 text-sm underline opacity-80"
++        >
++          {lang === 'he' ? 'חזרה' : 'Назад'}
++        </button>
++      </div>
++    </div>
++  );
++}
++
++return (
+*** End Patch
