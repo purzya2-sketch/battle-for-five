@@ -1,6 +1,6 @@
 // src/firebase.js
 import { initializeApp } from "firebase/app";
-import { getDatabase, ref, set, update, onValue } from "firebase/database";
+import { getDatabase, ref, onValue, update, set, runTransaction, onDisconnect } from "firebase/database";
 import { getAuth, signInAnonymously } from "firebase/auth";
 
 const firebaseConfig = {
@@ -22,4 +22,4 @@ export const auth = getAuth(app);
 export const authReady = signInAnonymously(auth);
 
 // реэкспорт утилит БД
-export { ref, set, update, onValue };
+export { ref, set, update, onValue, runTransaction, onDisconnect };
